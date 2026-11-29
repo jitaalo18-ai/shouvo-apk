@@ -7,7 +7,8 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
-import android.provider.DocumentsProvider
+import android.content.ContentProvider
+import android.content.ContentValues
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.videoeditor.app.data.*
@@ -20,7 +21,17 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Test APK only: real ContentResolver tree URIs, nested/cyclic folders and unreadable entries. */
-class FolderTestProvider : DocumentsProvider() {
+class FolderTestProvider : ContentProvider() {
+    // Simulates document-tree rows in the test APK without the system-only MANAGE_DOCUMENTS permission.
+    override fun query(uri:Uri, projection:Array<out String>?, selection:String?, selectionArgs:Array<out String>?, sortOrder:String?):Cursor {
+        val id=DocumentsContract.getDocumentId(uri)
+        return if(uri.lastPathSegment=="children") queryChildDocuments(id,projection,sortOrder) else queryDocument(id,projection)
+    }
+    override fun getType(uri:Uri):String = mime(DocumentsContract.getDocumentId(uri))
+    override fun openFile(uri:Uri,mode:String):ParcelFileDescriptor = openDocument(DocumentsContract.getDocumentId(uri),mode,null)
+    override fun insert(uri:Uri,values:ContentValues?):Uri? = throw UnsupportedOperationException()
+    override fun delete(uri:Uri,selection:String?,selectionArgs:Array<out String>?):Int = throw UnsupportedOperationException()
+    override fun update(uri:Uri,values:ContentValues?,selection:String?,selectionArgs:Array<out String>?):Int = throw UnsupportedOperationException()
     private val root get() = File(context!!.filesDir, "folder_fixture")
     override fun onCreate(): Boolean { reset(); return true }
     private fun reset() {
@@ -53,9 +64,9 @@ class FolderTestProvider : DocumentsProvider() {
             "document_id" -> id; "_display_name" -> name(id); "mime_type" -> mime(id); "flags" -> 0; "_size" -> 0L; else -> null
         } }.toTypedArray()) }
     }
-    override fun queryRoots(projection:Array<out String>?):Cursor = MatrixCursor(projection ?: arrayOf("root_id","document_id","title","flags"))
-    override fun queryDocument(documentId:String, projection:Array<out String>?):Cursor = rows(listOf(documentId),projection)
-    override fun queryChildDocuments(parentDocumentId:String, projection:Array<out String>?, sortOrder:String?):Cursor {
+    fun queryRoots(projection:Array<out String>?):Cursor = MatrixCursor(projection ?: arrayOf("root_id","document_id","title","flags"))
+    fun queryDocument(documentId:String, projection:Array<out String>?):Cursor = rows(listOf(documentId),projection)
+    fun queryChildDocuments(parentDocumentId:String, projection:Array<out String>?, sortOrder:String?):Cursor {
         if(parentDocumentId=="denied") throw SecurityException("Fixture denied")
         return rows(when(parentDocumentId) {
             "root" -> listOf("image1","image2","image3","video","sound","text","bad","nested","denied","image1")
@@ -64,8 +75,8 @@ class FolderTestProvider : DocumentsProvider() {
             else -> emptyList()
         },projection)
     }
-    override fun isChildDocument(parentDocumentId:String, documentId:String) = true
-    override fun openDocument(documentId:String, mode:String, signal:CancellationSignal?):ParcelFileDescriptor {
+    fun isChildDocument(parentDocumentId:String, documentId:String) = true
+    fun openDocument(documentId:String, mode:String, signal:CancellationSignal?):ParcelFileDescriptor {
         val file=File(root,when {documentId.startsWith("image") -> "image_test.png";documentId=="video" -> "portrait_test.mp4";documentId=="sound" -> "sound.wav";else -> "bad.mp4"})
         return ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
     }
