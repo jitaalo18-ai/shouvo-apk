@@ -169,6 +169,7 @@ fun LibraryDialog(
                     Spacer(Modifier.width(8.dp))
                     Text(kind.addLabel)
                 }
+                FolderImportButton(app, kind) { previewPlayer.stop(); playingId = null }
                 if (kind == LibraryKind.OVERLAYS) {
                     TextButton(onClick = { previewPlayer.stop(); playingId = null; onSearch() }, modifier = Modifier.testTag("overlayImageSearch")) { Text("Image Search") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

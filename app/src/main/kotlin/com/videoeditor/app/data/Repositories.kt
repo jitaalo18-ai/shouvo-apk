@@ -186,6 +186,7 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
     suspend fun importItems(kind: LibraryKind, uris: List<Uri>): List<LibraryItemEntity> = withContext(Dispatchers.IO) {
         val imported = ArrayList<LibraryItemEntity>()
         for (uri in uris) {
+            coroutineContext.ensureActive()
             val source = MediaProbe.probe(context, uri) ?: continue
             val wantedKind = source.kind
             if (!accepts(kind, wantedKind)) continue
@@ -225,12 +226,16 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
                     aspect = info.aspect,
                     addedAt = System.currentTimeMillis(),
                 )
+            var registered = false
             try {
                 coroutineContext.ensureActive()
-                val id = withContext(NonCancellable) { dao.insert(record) }
-                imported += record.copy(id = id)
-            } catch (e: kotlinx.coroutines.CancellationException) { target.delete(); throw e }
-            catch (_: Exception) { target.delete() }
+                withContext(NonCancellable) {
+                    val id = dao.insert(record)
+                    registered = true
+                    imported += record.copy(id = id)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { if (!registered) target.delete(); throw e }
+            catch (_: Exception) { if (!registered) target.delete() }
         }
         imported
     }
