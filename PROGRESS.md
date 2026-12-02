@@ -1,3 +1,13 @@
+# V0.26 — bulk folder import (2026-12-02, Bangladesh)
+
+- Compact Add Folder action below the main import button in every media library.
+- Android document-tree picker; nested folders, cycle/dedup handling within one import, sequential file copies and library-specific media filtering.
+- Progress, cancellation, completed-copy retention, empty-folder and skipped/unreadable summaries.
+- Corrected cancellation around database registration so a committed library record retains its file.
+- Added provider-backed folder tests for all five libraries, 55 images, mixed/invalid files, nested/cyclic folders, inaccessible folders, cancellation, original removal and picker-result UI flow.
+- Build and core unit tests passed on code `87f6c620072f91105e90cf681d8e7b00bbddb7bc`; 45/45 Android 12 emulator tests passed in 878.989 seconds in run 46834240943. No database migration.
+- Fixed the test-only provider startup: a plain Java ContentProvider avoids both the system DocumentsProvider permission and unavailable Kotlin classes in the standalone test APK process.
+
 # V0.25 — Video FX sorting and Trending (2026-11-21, Bangladesh)
 
 - Video FX / Trending tabs with separate persistent copies; add, preview/play, insert, rename and remove retained.

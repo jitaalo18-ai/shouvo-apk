@@ -1,8 +1,12 @@
-# Nock Nock (Android video editor) - v0.25 source
+# Nock Nock (Android video editor) - v0.26 source
 
 V0.25 adds a separate Trending tab inside Video FX and saved sorting options: A–Z, Z–A, newest/oldest date added, shortest/longest duration. Tap Copy to Trending on an existing Video FX item, or add videos directly in the Trending tab. Copies have independent storage and preserve existing projects.
 
 Image Search now uses a native three-column image grid and full-image view with visible Download, Share and Save to Overlay Folder actions. Download saves the original bytes to Pictures/NockNock; related images are other results for the same search. Internet and an available search/image source are required.
+
+V0.26 adds a small **Add Folder** button directly below the main import button in Video FX, Trending, Sound FX, BG MUSIC and Overlay Folder. Select a folder in Android's file picker and choose **Use this folder**. Compatible media in that folder and its subfolders are copied into the selected library. Video FX/Trending accept videos; Sound FX/BG MUSIC accept audio; Overlay Folder accepts images and videos. Progress shows completed imports, skipped files and the current filename. Cancellation retains completed imports. A summary reports incompatible/unreadable files and inaccessible folders. Selecting the same folder again creates new copies, like selecting the same files again.
+
+Folder import runs while the editor is open; it is not a background service. Closing the activity or process can interrupt it. Completed copies remain saved. Android controls which folders may be selected. No broad storage permission is requested.
 
 ### Use the new tools
 - **Overlay Folder → Add Images / Videos:** choose gallery or Files media. Imports are copied into the app; deleting originals leaves these copies intact.

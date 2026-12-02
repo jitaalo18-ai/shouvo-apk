@@ -1,3 +1,24 @@
+# V0.26 validation (2026-12-02, Bangladesh)
+
+Tested code commit: `87f6c620072f91105e90cf681d8e7b00bbddb7bc`.
+CI: https://github.com/jitaalo18-ai/shouvo-apk/actions/runs/46834240943
+
+- Core JVM suite: passed.
+- Android 12 emulator: **45/45 tests passed** in 878.989 seconds.
+- Folder import: all five library kinds filter compatible files from mixed nested folders; cycles and duplicate document IDs are ignored; inaccessible folders are reported. Passed.
+- Importing 55 images and cancelling after a completed copy: passed; completed database records and files remain usable.
+- Removing original provider files leaves all imported private copies intact: passed.
+- Empty folder: passed.
+- Add Folder UI: displayed beneath the main import action in all five libraries; document-tree contract result imports into the selected destination and reports counts. Passed. Video FX screenshot inspected for placement.
+- Existing caption, editor, overlay, image search, Trending, sorting and voice-isolation regression tests: passed.
+- 1 GiB isolation export: 1,121,420,831-byte input, 66,005 ms duration; export completed in 13,248 ms with every encoded video sample identical.
+- Earlier attempts failed in test-only provider startup (DocumentsProvider system permission, then missing Kotlin runtime in the separate test APK process). Replaced it with a Java ContentProvider fixture; the final complete run passed. This provider is absent from the production APK.
+- APK: `com.videoeditor.app`, versionCode 26 / versionName 0.26, 107,870,054 bytes; arm64-v8a and x86_64.
+- Signature verified; unchanged certificate SHA-256 `9ad27be4862060f72ca76fc6b6bc440ba4c61d6bfac2c98ff31fb3e202dc101b`.
+- APK SHA-256 `75f1c76d3bfa67d23b313645603a2db9348b565f52559213958350bf6230096b`.
+
+Limits: tests used an Android 12 emulator and a deterministic ContentResolver provider. The UI test injects the document-tree picker result; it does not automate a physical phone's folder chooser or verify every OEM/cloud provider. Folder import runs while the editor is open, includes subfolders, and skips incompatible/unreadable files. Android controls allowed folder selection. Reimporting the same folder creates new copies. App-private copies survive deleting originals but not uninstalling or clearing app data. No database migration. The large-export fixture is 640x360 valid CBR filler, not the user's original video or 4K/HDR.
+
 # V0.25 validation (2026-11-21, Bangladesh)
 
 Tested code commit: `792d3036bcbdf21f6d539d2861e8ef1da14306d8`.
