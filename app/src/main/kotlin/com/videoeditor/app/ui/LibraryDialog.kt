@@ -296,7 +296,7 @@ fun LibraryDialog(
             val used = check.usedInProjects
             AlertDialog(
                 onDismissRequest = { removing = null },
-                title = { Text("Remove from ${kind.title}?") },
+                title = { Text("Remove from ${LibraryKind.valueOf(check.item.kind).title}?") },
                 text = {
                     Text(
                         if (used.isEmpty()) {

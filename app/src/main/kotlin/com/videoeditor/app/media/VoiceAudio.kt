@@ -133,6 +133,8 @@ class FxState(
     /** Sum of squared samples going in / coming out, by clip (the output lags by ~20 ms). */
     val powerIn = ConcurrentHashMap<String, Double>()
     val powerOut = ConcurrentHashMap<String, Double>()
+    /** Optional timestamp window for test measurements; never changes the processed audio. */
+    @Volatile var measurementWindowUs: LongRange? = null
 
     @Volatile
     var firstAfterFlushUs: Long = -1
@@ -289,6 +291,8 @@ class VoiceFxSink(sink: AudioSink, private val state: FxState) : ForwardingAudio
 
     private fun count(posUs: Long, frames: Int, input: FloatArray, output: FloatArray, outSamples: Int) {
         val seg = state.plan.firstOrNull { posUs >= it.startUs && posUs < it.endUs } ?: return
+        val window = state.measurementWindowUs
+        if (window != null && (posUs !in window || posUs + frames * 1_000_000L / rate !in window)) return
         state.framesByKey.merge(seg.key, frames.toLong()) { x, y -> x + y }
         var pin = 0.0
         for (i in 0 until frames * channels) pin += input[i] * input[i]

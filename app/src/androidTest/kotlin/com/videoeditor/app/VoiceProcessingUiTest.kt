@@ -196,13 +196,23 @@ class VoiceProcessingUiTest {
 
         // the noise reduction is heard in the preview: a pause of the voice
         val fx = editor.player.mainFx
-        fx.powerIn.clear(); fx.powerOut.clear()
-        ui { editor.player.seekTo(4_400) }
-        playFor(1_800)
+        // Measure source timestamps, not wall time: the decoder runs ahead of the
+        // speaker, and a seek while playing can still process buffers from the old position.
+        ui { editor.player.pause() }
+        pause(400)
+        fx.measurementWindowUs = 4_500_000L..5_500_000L
+        fx.framesByKey.clear(); fx.powerIn.clear(); fx.powerOut.clear()
+        ui { editor.player.seekTo(4_400); editor.player.play() }
+        poll("noise measurement window", 15_000) { (fx.framesByKey[first] ?: 0L) >= 24_000L }
+        ui { editor.player.pause() }
+        pause(300)
         val g = 10 * kotlin.math.log10(fx.powerOut[first]!! / fx.powerIn[first]!!)
         Report.note("voice processing: preview noise in a pause %.1f dB; CPU for the sound %.1f%%".format(
             g, 100.0 * fx.processNanos / 1e9 / (fx.processFrames / 48_000.0)))
         assertTrue("noise reduced in the preview ($g dB)", g < -10)
+        fx.measurementWindowUs = null
+        ui { editor.player.play() }
+        playFor(300)
         assertKeptPlaying("end")
         ui { editor.player.pause() }
         pause(400)
