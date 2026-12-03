@@ -1,3 +1,12 @@
+# V0.27 — Video FX timeline playback (2026-12-03, Bangladesh)
+
+- Reviewed user recording: timeline stays at 4.8 seconds despite play intent, while Video FX moves; pause and seek still respond.
+- Replaced eager preparation of every auxiliary clip with active-at-playhead player ownership. Past/future clips release decoders and buffers.
+- Overlay transport follows actual main playback and clock movement, rather than play intent alone. Seeks are throttled while auxiliary players buffer.
+- Added bounded main-clock stall recovery and an explicit failure message after retries; pause stops all players immediately.
+- Added Android tests for 55 sequential Video FX clips, playback across 3.7 and 4.8 seconds, pause/reseek/removal, and injected stopped-renderer recovery.
+- Core tests and 47/47 Android 12 emulator tests passed in run 47062353343 (897.163 seconds). The user's exact source files/device are not available; no claim of reproducing the exact device failure.
+
 # V0.26 — bulk folder import (2026-12-02, Bangladesh)
 
 - Compact Add Folder action below the main import button in every media library.

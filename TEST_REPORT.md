@@ -1,3 +1,20 @@
+# V0.27 validation (2026-12-03, Bangladesh)
+
+Tested code: `c28df824efd078a2d508334956193e03c4d243c9`.
+CI: https://github.com/jitaalo18-ai/shouvo-apk/actions/runs/47062353343
+
+- Core JVM suite: passed.
+- Android 12 emulator: **47/47 tests passed** in 897.163 seconds.
+- New Video FX stress regression: 55 sequential effects, only the active clip owns an auxiliary player, timeline advances across 3.7 and 4.8 seconds, pause/reseek works, deleting effects releases players. Passed.
+- New stalled-preview regression: deliberately stopped main player retains play intent; overlay pauses, automatic recovery resumes at the same timeline position, no recovery error. Passed.
+- Existing folder imports, caption rendering, timeline edits, voice processing, image search, sorting and Trending regressions: passed.
+- 1 GiB isolated-video export: 1,121,420,831-byte input / 66,005 ms; exported in 12,487 ms, every encoded video sample identical.
+- APK versionCode 27 / versionName 0.27, package `com.videoeditor.app`, 107,886,438 bytes.
+- SHA-256: `06b5c23415617f10b08b36fdda9f0c6eb49971e6b12c4151ef2c930782c41865`.
+- Signature verified; existing certificate SHA-256 `9ad27be4862060f72ca76fc6b6bc440ba4c61d6bfac2c98ff31fb3e202dc101b`.
+
+The user's screen recording shows an unchanging main timeline while an overlay moves; source review found eager allocation of all auxiliary players and synchronization based on play intent instead of actual main progress. These paths are corrected. The recording does not establish the exact device-level trigger. Tests use controlled media on an emulator, not the user's original project/source files or phone. Concurrent overlapping clips still need concurrent decoders; the stress test covers sequential clips. Recovery retries a non-advancing preview after five seconds, at most twice per Play attempt, then pauses with a message. No database migration or media deletion.
+
 # V0.26 validation (2026-12-02, Bangladesh)
 
 Tested code commit: `87f6c620072f91105e90cf681d8e7b00bbddb7bc`.
