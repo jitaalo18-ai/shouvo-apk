@@ -123,6 +123,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     init {
         current = this
+        scope.launch { player.playbackProblem.collect { if (it != null) message = it } }
         scope.launch {
             projectName = app.projects.get(projectId)?.name ?: ""
             timeline = TimelineOps.normalize(app.projects.load(projectId))

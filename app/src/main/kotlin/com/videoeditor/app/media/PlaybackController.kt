@@ -1,6 +1,7 @@
 package com.videoeditor.app.media
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.TextureView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -57,6 +58,17 @@ class PlaybackController(private val context: Context, private val scope: Corout
     private val aux = HashMap<String, ExoPlayer>()
     private val auxFx = HashMap<String, FxState>()
     /** The isolated voice file each overlay / sound player plays ("" = its own sound). */
+    private val auxSource = HashMap<String, String>()
+    private val auxSeekAt = HashMap<String, Long>()
+    val playbackProblem = MutableStateFlow<String?>(null)
+    private var lastClockPosition = -1L
+    private var lastClockAdvance = 0L
+    private var stallAttempts = 0
+    var stallRecoveries = 0
+        private set
+    val activeAuxPlayerCount: Int get() = aux.size
+    fun auxiliaryIsPlaying(id: String): Boolean = aux[id]?.isPlaying == true
+
     private val auxVoice = HashMap<String, String>()
     /** Sound settings as the timeline says (by piece id), applied to whatever is playing. */
     private var wantedFx: Map<String, AudioFx> = emptyMap()
@@ -80,6 +92,8 @@ class PlaybackController(private val context: Context, private val scope: Corout
         aux.clear()
         auxFx.clear()
         auxVoice.clear()
+        auxSource.clear()
+        auxSeekAt.clear()
         isPlaying.value = false
     }
 
@@ -300,34 +314,51 @@ class PlaybackController(private val context: Context, private val scope: Corout
         return b.build()
     }
 
+    private fun releaseAux(id: String) {
+        aux.remove(id)?.release()
+        auxFx.remove(id)
+        auxVoice.remove(id)
+        auxSource.remove(id)
+        auxSeekAt.remove(id)
+        // A Compose surface may still be attached; keep it until onRelease disconnects it.
+    }
+
     private fun syncAuxPlayers(timeline: Timeline) {
-        // overlay videos, sound effects and music (images and texts make no sound)
-        val wanted = timeline.clips.filter { it.track != Track.MAIN && (it.kind == MediaKind.VIDEO || it.kind == MediaKind.AUDIO) }
-        val ids = wanted.map { it.id }.toSet()
-        for (id in aux.keys.filter { it !in ids }) {
-            aux.remove(id)?.release()
-            auxFx.remove(id)
-            auxVoice.remove(id)
-            overlayViews.remove(id)
+        auxClips = timeline.clips.filter { it.track != Track.MAIN &&
+            (it.kind == MediaKind.VIDEO || it.kind == MediaKind.AUDIO) }
+        val ids = auxClips.map { it.id }.toSet()
+        overlayViews.keys.retainAll(ids)
+        reconcileAux(positionMs.value)
+    }
+
+    /** Only clips at the playhead own decoders. Paused future/past players retain codecs too. */
+    private fun reconcileAux(position: Long) {
+        var changed = false
+        val active = auxClips.filter { it.contains(position) && position < durationMs }
+        val ids = active.map { it.id }.toSet()
+        for (id in aux.keys.toList()) {
+            val c = active.firstOrNull { it.id == id }
+            if (id !in ids || c?.sourceUri != auxSource[id]) { releaseAux(id); changed = true }
         }
-        for (c in wanted) {
-            if (c.id !in aux) {
-                val fx = FxState(sourceTime = true)
-                auxFx[c.id] = fx
-                val p = ExoPlayer.Builder(context, FxRenderersFactory(context, fx))
-                    .setLoadControl(previewLoadControl())
-                    .setMediaSourceFactory(VoiceMediaSourceFactory(context))
-                    .build()
-                val item = auxItem(c)
-                auxVoice[c.id] = item.second
-                p.setMediaItem(item.first)
-                p.playWhenReady = false
-                p.prepare()
-                overlayViews[c.id]?.let { p.setVideoTextureView(it) }
-                aux[c.id] = p
-            }
+        for (c in active) {
+            if (c.id in aux) continue
+            changed = true
+            val fx = FxState(sourceTime = true)
+            auxFx[c.id] = fx
+            val p = ExoPlayer.Builder(context, FxRenderersFactory(context, fx))
+                .setLoadControl(previewLoadControl())
+                .setMediaSourceFactory(VoiceMediaSourceFactory(context))
+                .build()
+            val item = auxItem(c)
+            auxVoice[c.id] = item.second
+            auxSource[c.id] = c.sourceUri
+            aux[c.id] = p
+            p.setMediaItem(item.first, c.timelineToSource(position))
+            p.playWhenReady = false
+            overlayViews[c.id]?.let { p.setVideoTextureView(it) }
+            p.prepare()
         }
-        auxClips = wanted
+        if (changed) updateFx()
     }
 
     /** Connects (or disconnects, with null) the on-screen surface of a video overlay. */
@@ -348,11 +379,20 @@ class PlaybackController(private val context: Context, private val scope: Corout
         if (scrubbing) endScrub()
         if (mainClips.isEmpty()) return
         if (positionMs.value >= durationMs - 50) seekTo(0)
+        stallAttempts = 0
+        playbackProblem.value = null
+        lastClockAdvance = SystemClock.elapsedRealtime()
+        lastClockPosition = positionMs.value
+        if (main.playbackState == Player.STATE_IDLE) main.prepare()
         main.play()
     }
 
     fun pause() {
-        if (!released) main.pause()
+        if (!released) {
+            main.pause()
+            aux.values.forEach { it.pause() }
+            isPlaying.value = false
+        }
     }
 
     fun toggle() {
@@ -365,9 +405,13 @@ class PlaybackController(private val context: Context, private val scope: Corout
         val pos = TimelineOps.locate(Timeline(mainClips), ms) ?: return
         val inClip = (ms - pos.clip.timelineStartMs).coerceIn(0, (pos.clip.durationMs - 1).coerceAtLeast(0))
         mainFx.map.hintUs = ms * 1000
+        aux.values.forEach { it.pause() }
+        lastClockAdvance = SystemClock.elapsedRealtime()
+        lastClockPosition = ms
         main.seekTo(pos.index, inClip)
         seekInFlightSince = System.currentTimeMillis()
         positionMs.value = ms
+        reconcileAux(ms)
     }
 
     /**
@@ -412,7 +456,10 @@ class PlaybackController(private val context: Context, private val scope: Corout
         if (released || exporting || mainClips.isEmpty()) return
         // a seek that never reported back: let the newest scrub target through
         if (pendingSeekMs != null && !seekInFlight()) seekDone()
-        if (scrubbing || pendingSeekMs != null) return
+        if (scrubbing || pendingSeekMs != null) {
+            aux.values.forEach { it.pause() }
+            return
+        }
         val index = main.currentMediaItemIndex.coerceIn(0, mainClips.lastIndex)
         val clip = mainClips[index]
         var pos = clip.timelineStartMs + main.currentPosition.coerceIn(0, clip.durationMs)
@@ -425,6 +472,30 @@ class PlaybackController(private val context: Context, private val scope: Corout
         positionMs.value = pos
         isPlaying.value = playing
         mainFx.map.hintUs = pos * 1000
+        val now = SystemClock.elapsedRealtime()
+        if (!playing || abs(pos - lastClockPosition) >= 10) {
+            lastClockAdvance = now
+            lastClockPosition = pos
+        }
+        // A stalled main clock must never let an overlay run independently or loop at 300 ms.
+        val advancing = main.isPlaying && now - lastClockAdvance < 500
+        if (playing && now - lastClockAdvance > 5_000 && !seekInFlight()) {
+            aux.keys.toList().forEach { releaseAux(it) }
+            if (stallAttempts++ < 2) {
+                stallRecoveries++
+                Log.w("PlaybackController", "Restarting stalled preview at $pos ms; state=${main.playbackState}")
+                main.stop()
+                main.prepare()
+                seekTo(pos)
+                main.play()
+            } else {
+                pause()
+                playbackProblem.value = "Preview could not resume. Try another point or reopen this project."
+            }
+            lastClockAdvance = now
+            return
+        }
+        reconcileAux(pos)
         val total = durationMs
         for (c in auxClips) {
             val p = aux[c.id] ?: continue
@@ -435,12 +506,13 @@ class PlaybackController(private val context: Context, private val scope: Corout
             }
             val want = c.sourceStartMs + (pos - c.timelineStartMs)
             val drift = abs(p.currentPosition - want)
-            if (playing) {
-                if (!p.playWhenReady || drift > 300) p.seekTo(want)
+            val canSeek = now - (auxSeekAt[c.id] ?: 0L) >= 700 && p.playbackState == Player.STATE_READY
+            if (advancing) {
+                if (drift > 300 && canSeek) { p.seekTo(want); auxSeekAt[c.id] = now }
                 if (!p.playWhenReady) p.play()
             } else {
                 if (p.playWhenReady) p.pause()
-                if (drift > 60) p.seekTo(want)
+                if (drift > 60 && canSeek) { p.seekTo(want); auxSeekAt[c.id] = now }
             }
         }
     }
