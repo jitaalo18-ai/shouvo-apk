@@ -168,6 +168,9 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
 
     fun observe(kind: LibraryKind): Flow<List<LibraryItemEntity>> = dao.observe(kind.name)
 
+    fun observeVideoFavourites() = dao.observeVideoFavourites()
+    suspend fun toggleFavourite(id: Long) = dao.toggleFavourite(id)
+
     fun mediaKind(item: LibraryItemEntity): MediaKind = when {
         item.mimeType?.startsWith("image/") == true -> MediaKind.IMAGE
         item.kind == LibraryKind.TRENDING.name || item.kind == LibraryKind.VIDEO_FX.name || item.kind == LibraryKind.OVERLAYS.name -> MediaKind.VIDEO

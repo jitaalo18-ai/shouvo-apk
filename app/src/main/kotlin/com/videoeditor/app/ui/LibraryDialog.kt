@@ -3,6 +3,9 @@ package com.videoeditor.app.ui
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.TextureView
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,7 +104,10 @@ fun LibraryDialog(
     var sortMenu by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val items by remember(kind) { app.library.observe(kind) }.collectAsState(initial = emptyList())
+    var favourites by rememberSaveable { mutableStateOf(false) }
+    val videoLibrary = kind == LibraryKind.VIDEO_FX || kind == LibraryKind.TRENDING
+    val showFavourites = videoLibrary && favourites
+    val items by remember(kind, showFavourites) { if (showFavourites) app.library.observeVideoFavourites() else app.library.observe(kind) }.collectAsState(initial = emptyList())
     var renaming by remember { mutableStateOf<LibraryItemEntity?>(null) }
     var removing by remember { mutableStateOf<RemoveCheck?>(null) }
     var previewImage by remember { mutableStateOf<LibraryItemEntity?>(null) }
@@ -157,19 +163,24 @@ fun LibraryDialog(
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
                 }
                 if (kind == LibraryKind.VIDEO_FX || kind == LibraryKind.TRENDING) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (tab in listOf(LibraryKind.VIDEO_FX, LibraryKind.TRENDING)) {
-                            FilterChip(selected = kind == tab, onClick = { previewPlayer.stop(); playingId = null; query = ""; notice = null; onKindChange(tab) }, label = { Text(tab.title) }, modifier = Modifier.testTag("libraryTab_${tab.name}"))
+                            FilterChip(selected = kind == tab && !showFavourites, onClick = { favourites = false; previewPlayer.stop(); playingId = null; query = ""; notice = null; onKindChange(tab) }, label = { Text(tab.title) }, modifier = Modifier.testTag("libraryTab_${tab.name}"))
                         }
+                        FilterChip(selected = showFavourites, onClick = {
+                            favourites = true; previewPlayer.stop(); playingId = null; query = ""; notice = null
+                        }, label = { Text("Favourites") }, modifier = Modifier.testTag("libraryTab_FAVOURITES"))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                if (!showFavourites) {
                 Button(onClick = onAdd, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(kind.addLabel)
                 }
                 FolderImportButton(app, kind) { previewPlayer.stop(); playingId = null }
+                }
                 if (kind == LibraryKind.OVERLAYS) {
                     TextButton(onClick = { previewPlayer.stop(); playingId = null; onSearch() }, modifier = Modifier.testTag("overlayImageSearch")) { Text("Image Search") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -191,7 +202,7 @@ fun LibraryDialog(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "${items.size} saved inside the app. Originals can be deleted from your phone. Tap + to insert at the playhead.",
+                    if (showFavourites) "${items.size} favourites. Tap a star to remove from Favourites. Your saved video stays in its original tab." else "${items.size} saved inside the app. Originals can be deleted from your phone. Tap + to insert at the playhead.",
                     fontSize = 12.sp,
                     color = Color.Gray,
                 )
@@ -217,7 +228,7 @@ fun LibraryDialog(
                 Spacer(Modifier.height(10.dp))
                 if (shown.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(if (items.isEmpty()) "Nothing saved yet." else "No item matches \"${query.trim()}\".", color = Color.Gray)
+                        Text(if (items.isEmpty()) { if (showFavourites) "No favourites yet. Star a video in Video FX or Trending." else "Nothing saved yet." } else "No item matches \"${query.trim()}\".", color = Color.Gray)
                     }
                 } else {
                     LazyColumn(
@@ -227,13 +238,17 @@ fun LibraryDialog(
                         items(shown, key = { it.id }) { item ->
                             LibraryRow(
                                 app = app,
-                                kind = kind,
+                                kind = LibraryKind.valueOf(item.kind),
                                 item = item,
                                 playing = playingId == item.id,
                                 player = previewPlayer,
                                 onTogglePreview = { togglePreview(item) },
                                 onInsert = { onInsert(item) },
                                 onRename = { renaming = item },
+                                onFavourite = { scope.launch {
+                                    if (playingId == item.id && showFavourites) { previewPlayer.stop(); playingId = null }
+                                    app.library.toggleFavourite(item.id)
+                                } },
                                 copying = copying,
                                 onCopyTrending = { scope.launch {
                                     copying = true
@@ -321,6 +336,7 @@ private fun LibraryRow(
     onRemove: () -> Unit,
     copying: Boolean,
     onCopyTrending: () -> Unit,
+    onFavourite: () -> Unit,
 ) {
     Row(
         Modifier
@@ -391,6 +407,16 @@ private fun LibraryRow(
         Column(Modifier.weight(1f)) {
             Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
             Text(if (app.library.mediaKind(item) == MediaKind.IMAGE) "Image" else formatTime(item.durationMs), fontSize = 12.sp, color = Color.Gray)
+            if (kind == LibraryKind.VIDEO_FX || kind == LibraryKind.TRENDING) {
+                TextButton(onClick = onFavourite, contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.testTag("favourite_${item.id}")) {
+                    Icon(if (item.favourite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        contentDescription = if (item.favourite) "Remove from favourites" else "Add to favourites",
+                        tint = if (item.favourite) Color(0xFFFFD54F) else Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Favourite", fontSize = 11.sp)
+                }
+            }
             if (kind == LibraryKind.VIDEO_FX) TextButton(enabled = !copying, onClick = onCopyTrending, contentPadding = PaddingValues(0.dp)) { Text("Copy to Trending", fontSize = 11.sp) }
         }
         IconButton(onClick = onInsert) { Icon(Icons.Filled.Add, contentDescription = "Insert ${item.name}") }
