@@ -1,6 +1,8 @@
 # Nock Nock (Android video editor) - v0.26 source
 
-V0.27 fixes Video FX preview synchronization: only clips at the playhead hold auxiliary players. Overlays pause when the main clock stalls, drift corrections are throttled, and a stalled main preview is retried at its current position (at most twice per Play attempt). Repeated failures pause playback and display a recovery message. Existing projects and imported libraries are preserved.
+V0.28 adds stars to Video FX and Trending items, plus a Favourites tab showing both collections. Tap Favourite to star/unstar a clip. The same saved item appears in Favourites without copying its media file; removing its star keeps the original video. Preview, search, sort, insert, rename and delete continue to work. Stars persist after restarting. An additive database upgrade preserves existing projects and libraries.
+
+V0.28 fixes Video FX preview synchronization: only clips at the playhead hold auxiliary players. Overlays pause when the main clock stalls, drift corrections are throttled, and a stalled main preview is retried at its current position (at most twice per Play attempt). Repeated failures pause playback and display a recovery message. Existing projects and imported libraries are preserved.
 
 V0.25 adds a separate Trending tab inside Video FX and saved sorting options: A–Z, Z–A, newest/oldest date added, shortest/longest duration. Tap Copy to Trending on an existing Video FX item, or add videos directly in the Trending tab. Copies have independent storage and preserve existing projects.
 

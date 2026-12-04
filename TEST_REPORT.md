@@ -1,3 +1,21 @@
+# V0.28 validation (2026-12-04, Bangladesh)
+
+Tested code: `dcd7ff0d557dbb318f13dc3a257189f39578b99d`.
+CI: https://github.com/jitaalo18-ai/shouvo-apk/actions/runs/47189522359
+
+- Core JVM suite and APK build: passed.
+- Android 12 validation run 47192771181: **48/49 passed** in 1,203.756 seconds. Favourites persistence/UI, migration, folder imports, playback recovery, captions, voice processing and large-video export passed. The live internet image-search screenshot test timed out after 45 seconds waiting for results; live search availability is not validated by this run. The controlled image-search/download test passed.
+- Validation run: https://github.com/jitaalo18-ai/shouvo-apk/actions/runs/47192771181 (same APK artifact; only runner workflow differs).
+- Corrected voice-preview measurement: -18.0 dB; original requirement below -10 dB passed.
+- Initial run 47131605922: 48/49 Android tests passed, including Favourites persistence, UI, migration, folder imports, playback recovery and 1 GiB export. Existing voice-preview noise test failed because its wall-time measurement could include audio outside the intended quiet source interval after a seek. Added an optional diagnostic timestamp window and paused before seeking; the audio processing and original -10 dB threshold are unchanged.
+- Two final-run emulator attempts stopped while installing speech fixture tools on ubuntu-latest (Ubuntu 26.04), before app tests. Validation moved to Ubuntu 22.04 using the exact APK artifact from run 47189522359; the normal emulator workflow is pinned to Ubuntu 22.04 for future builds.
+- Favourites screenshot inspected: separate tab, gold stars, search, preview, insert/rename/delete controls.
+- APK: versionCode 28 / versionName 0.28, package `com.videoeditor.app`, 107,902,822 bytes.
+- APK SHA-256: `627ff877becae0f442f4ed6cc62603732590217e1dcb804edd87ced2fc36edb2`.
+- Signature verified; unchanged certificate SHA-256 `9ad27be4862060f72ca76fc6b6bc440ba4c61d6bfac2c98ff31fb3e202dc101b`.
+
+Favourites references existing library rows; starring/un-starring never duplicates or removes media. Delete still removes the original library entry after confirmation. Room schema 7 -> 8 adds a default-false flag; the legacy migration test preserves existing projects and imports. Validation uses an Android 12 emulator and controlled fixtures, not the user's physical phone or original project.
+
 # V0.27 validation (2026-12-03, Bangladesh)
 
 Tested code: `c28df824efd078a2d508334956193e03c4d243c9`.

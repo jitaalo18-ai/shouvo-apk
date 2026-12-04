@@ -1,3 +1,12 @@
+# V0.28 — Video FX favourites (2026-12-04, Bangladesh)
+
+- Favourite star action on Video FX and Trending rows; selected stars display gold.
+- Separate Favourites tab combines starred clips from both collections without duplicating files.
+- Preview, search, sort, insert, rename and delete use the original item; unstar keeps its media.
+- Room schema 7 -> 8 adds a default-false favourite field, preserving existing projects and imports.
+- Added database reopen/persistence, unstar/removal and UI tests; extended the legacy migration test.
+- First run: 48/49 Android tests passed, including both new Favourites tests and migration; existing voice-preview noise measurement failed. Measurement now filters by source timestamp, excluding stale seek buffers and decoder read-ahead. Its original reduction threshold is unchanged. Final validation: 48/49 passed in run 47192771181; Favourites and corrected voice test passed. Live internet image-search screenshot test timed out waiting for results. Controlled image search/download passed. Emulator runner pinned to Ubuntu 22.04 after Ubuntu 26.04 fixture-tool installation failures.
+
 # V0.27 — Video FX timeline playback (2026-12-03, Bangladesh)
 
 - Reviewed user recording: timeline stays at 4.8 seconds despite play intent, while Video FX moves; pause and seek still respond.
