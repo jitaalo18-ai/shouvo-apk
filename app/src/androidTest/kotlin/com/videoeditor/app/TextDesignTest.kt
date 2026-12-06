@@ -32,6 +32,7 @@ class TextDesignTest {
         val b=CaptionRenderer.render("বাংলা লেখা\nস্বাগতম বাংলাদেশ",TextDesign(preset="BENGALI").encode(),.07f,720,1280)
         File(folder,"text_bengali.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
         assertNotNull(CaptionRenderer.render("Legacy","CLASSIC",.05f,720,1280))
+        assertNotNull(CaptionRenderer.render("বাংলা",TextDesign().encode(),.07f,2,2))
     }
     @Test fun exportedTextZoomsInAndOut() = runBlocking {
         val black=File(Fixtures.target.cacheDir,"text_black.png")

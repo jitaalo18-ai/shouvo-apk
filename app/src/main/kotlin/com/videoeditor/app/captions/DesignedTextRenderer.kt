@@ -18,7 +18,7 @@ object DesignedTextRenderer {
         bubble = Typeface.createFromAsset(context.assets,"fonts/LilitaOne-Regular.ttf")
     }
     fun draw(text: String, d: TextDesign, size: Float, frameW: Int, frameH: Int): Bitmap {
-        val px = (size * frameH).coerceIn(6f, frameH*.14f)
+        val px = ((size.takeIf { it.isFinite() } ?: .07f) * frameH).coerceIn(6f, (frameH*.14f).coerceAtLeast(6f))
         val bn = text.any { it in '\u0980'..'\u09ff' }
         val normal = d.preset in listOf("LIGHT","MONO","SIGNATURE")
         val face = if(bn || d.preset=="BENGALI") bengali else when(d.preset) {
