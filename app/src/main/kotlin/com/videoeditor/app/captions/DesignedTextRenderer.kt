@@ -55,7 +55,7 @@ object DesignedTextRenderer {
         }
         if(d.preset=="NEON") paint.setShadowLayer(px*.22f,0f,0f,Color.CYAN)
         if(d.preset=="SHADOW") paint.setShadowLayer(px*.08f,px*.07f,px*.09f,Color.BLACK)
-        val texture=if(d.texture!="SOLID") d.texture else d.preset.takeIf{it in listOf("GOLD","SUNSET","OCEAN")} ?: "SOLID"
+        val texture=d.texture
         paint.shader=when(texture) {
             "GOLD" -> LinearGradient(0f,0f,0f,px*1.4f,intArrayOf(0xFFFFF2A6.toInt(),0xFFB67813.toInt(),0xFFFFD865.toInt()),null,Shader.TileMode.MIRROR)
             "SUNSET" -> LinearGradient(0f,0f,width.toFloat(),px,intArrayOf(0xFFFFCB55.toInt(),0xFFFF4D85.toInt(),0xFF9367FF.toInt()),null,Shader.TileMode.CLAMP)

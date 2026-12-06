@@ -88,7 +88,7 @@ fun DynamicTextSheet(ctl: EditorController, clip: Clip) {
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     pair.forEach { preset ->
                                         val sample=if(category=="বাংলা" || preset=="BENGALI") "বাংলা লেখা" else label(preset)
-                                        val look=design.copy(preset=preset)
+                                        val look=design.copy(preset=preset,texture=if(preset in listOf("GOLD","SUNSET","OCEAN")) preset else design.texture)
                                         val img=remember(sample,look) { CaptionRenderer.render(sample,look.encode(),.12f,360,180) }
                                         Surface(Modifier.weight(1f).padding(vertical=5.dp).height(82.dp).testTag("textPreset_$preset").clickable{update(look)},
                                             color=if(design.preset==preset) Color(0xFF47435B) else Panel,shape=RoundedCornerShape(14.dp)) {
