@@ -448,6 +448,7 @@ private class TimedTextLayer(private val clips: List<Clip>, private val canvasW:
     private val empty = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     private var frame: Bitmap? = null
     private var last: List<Pair<Clip, Int>> = emptyList()
+    private var lastPoses: List<com.videoeditor.core.TextPose> = emptyList()
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
@@ -455,8 +456,8 @@ private class TimedTextLayer(private val clips: List<Clip>, private val canvasW:
         val active = clips.filter { it.contains(ms) }.map { it to com.videoeditor.core.CaptionTiming.active(it, ms) }
         if (active.isEmpty()) return empty
         val output = frame ?: Bitmap.createBitmap(canvasW, canvasH, Bitmap.Config.ARGB_8888).also { frame = it }
-        val animated = active.any { (clip, _) -> com.videoeditor.core.TextDesign.parse(clip.style)?.let { it.entrance != "NONE" || it.exit != "NONE" } == true }
-        if (active != last || animated) {
+        val poses = active.map { (clip, _) -> com.videoeditor.core.TextMotion.at(clip.style, ms - clip.timelineStartMs, clip.durationMs) }
+        if (active != last || poses != lastPoses) {
             output.eraseColor(android.graphics.Color.TRANSPARENT)
             val canvas = android.graphics.Canvas(output)
             for ((clip, word) in active) {
@@ -471,12 +472,13 @@ private class TimedTextLayer(private val clips: List<Clip>, private val canvasW:
                 canvas.restore()
             }
             last = active
+            lastPoses = poses
         }
         // BitmapOverlay checks generationId, so this single reusable bitmap uploads only on changes.
         return output
     }
 
     override fun release() {
-        try { super.release() } finally { frame?.recycle(); frame = null; empty.recycle(); last = emptyList() }
+        try { super.release() } finally { frame?.recycle(); frame = null; empty.recycle(); last = emptyList(); lastPoses = emptyList() }
     }
 }

@@ -648,7 +648,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     /** "Text": a new text at the playhead, 3 s long, and the editor for its words. */
     fun addText() {
         val start = position.coerceIn(0, (timeline.durationMs - 500).coerceAtLeast(0))
-        val clip = Captions.textClip(newClipId(), start, 3_000, "Text", style = captionStyle, posY = 0.5f, size = 0.07f)
+        val clip = Captions.textClip(newClipId(), start, 3_000, "Text", style = com.videoeditor.core.TextDesign().encode(), posY = 0.5f, size = 0.07f)
         commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
         editingTextId = clip.id
     }
