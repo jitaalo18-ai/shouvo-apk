@@ -1,3 +1,12 @@
+# V0.29 — Dynamic typed text (2026-12-06)
+
+- 18 style presets, six texture choices, eight colour swatches, independent entrance/exit transitions and duration.
+- Shared timestamp-based zoom/fade/slide/pop/spin transforms in preview and export; full-string Bengali shaping with bundled Noto Sans Bengali.
+- Reference-inspired two-column style grid, category tabs, preview animation, text editor, size/position and Apply to text track.
+- Versioned settings stored in existing style strings; old projects/captions unchanged, no schema migration.
+- Added pure motion tests plus Android renderer/persistence, Bengali UI/undo and animated export tests.
+- Validation pending; local Gradle bootstrap unavailable due network restrictions. GitHub CI will build/test.
+
 # V0.28 — Video FX favourites (2026-12-04, Bangladesh)
 
 - Favourite star action on Video FX and Trending rows; selected stars display gold.

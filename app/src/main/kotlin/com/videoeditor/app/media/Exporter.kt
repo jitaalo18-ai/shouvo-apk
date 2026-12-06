@@ -455,14 +455,18 @@ private class TimedTextLayer(private val clips: List<Clip>, private val canvasW:
         val active = clips.filter { it.contains(ms) }.map { it to com.videoeditor.core.CaptionTiming.active(it, ms) }
         if (active.isEmpty()) return empty
         val output = frame ?: Bitmap.createBitmap(canvasW, canvasH, Bitmap.Config.ARGB_8888).also { frame = it }
-        if (active != last) {
+        val animated = active.any { (clip, _) -> com.videoeditor.core.TextDesign.parse(clip.style)?.let { it.entrance != "NONE" || it.exit != "NONE" } == true }
+        if (active != last || animated) {
             output.eraseColor(android.graphics.Color.TRANSPARENT)
             val canvas = android.graphics.Canvas(output)
             for ((clip, word) in active) {
                 val text = com.videoeditor.app.captions.CaptionRenderer.render(clip.text, clip.style, clip.scale, canvasW, canvasH, word)
                 canvas.save()
-                canvas.translate(clip.posX * canvasW, clip.posY * canvasH)
-                canvas.rotate(clip.rotation)
+                val pose = com.videoeditor.core.TextMotion.at(clip.style, ms - clip.timelineStartMs, clip.durationMs)
+                canvas.translate((clip.posX + pose.x) * canvasW, (clip.posY + pose.y) * canvasH)
+                canvas.rotate(clip.rotation + pose.rotation)
+                canvas.scale(pose.scale, pose.scale)
+                paint.alpha = (pose.alpha * 255).toInt().coerceIn(0,255)
                 canvas.drawBitmap(text, -text.width / 2f, -text.height / 2f, paint)
                 canvas.restore()
             }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -190,6 +191,10 @@ fun TextStyleSheet(ctl: EditorController) {
         ctl.textStyleSheet = false
         return
     }
+    if (clip.name != Captions.AUTO_NAME) {
+        DynamicTextSheet(ctl, clip)
+        return
+    }
     Dialog(onDismissRequest = { ctl.textStyleSheet = false; ctl.endGesture() }) {
         Surface(shape = RoundedCornerShape(16.dp), color = Panel, modifier = Modifier.testTag("textStyleSheet")) {
             Column(Modifier.padding(20.dp)) {
@@ -289,7 +294,12 @@ fun TextLayer(ctl: EditorController, position: Long, canvasW: Dp, canvasH: Dp, c
                     }
                 }
             }
-            m = m.rotate(clip.rotation)
+            val pose = com.videoeditor.core.TextMotion.at(clip.style, position - clip.timelineStartMs, clip.durationMs)
+            m = m.graphicsLayer {
+                alpha = pose.alpha; scaleX = pose.scale; scaleY = pose.scale
+                translationX = pose.x * canvasWPx; translationY = pose.y * canvasHPx
+                rotationZ = clip.rotation + pose.rotation
+            }
             if (clip.selected || picked) m = m.border(1.5.dp, GuideYellow, RoundedCornerShape(4.dp))
             Image(bitmap = bmp.asImageBitmap(), contentDescription = clip.text, modifier = m)
         }

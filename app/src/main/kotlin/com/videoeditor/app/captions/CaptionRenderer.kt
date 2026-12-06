@@ -55,6 +55,7 @@ object CaptionRenderer {
             .setFontVariationSettings("'wght' 800").setWeight(800).build()
         dynamicFont = Typeface.CustomFallbackBuilder(FontFamily.Builder(latin).build())
             .addCustomFallback(FontFamily.Builder(bengali).build()).setSystemFallback("sans-serif").build()
+        DesignedTextRenderer.initialize(context)
         cache.evictAll()
     }
 
@@ -63,7 +64,9 @@ object CaptionRenderer {
         val highlight = if (CaptionStyle.of(style) == CaptionStyle.KARAOKE) activeWord else -1
         val key = "$style|$size|$frameW|$frameH|$highlight|$text"
         cache.get(key)?.let { if (!it.isRecycled) return it }
-        val bmp = draw(text.ifBlank { " " }, CaptionStyle.of(style), size, frameW, frameH, highlight)
+        val design = com.videoeditor.core.TextDesign.parse(style)
+        val bmp = if (design != null) DesignedTextRenderer.draw(text.ifBlank { " " }, design, size, frameW, frameH)
+        else draw(text.ifBlank { " " }, CaptionStyle.of(style), size, frameW, frameH, highlight)
         cache.put(key, bmp)
         return bmp
     }

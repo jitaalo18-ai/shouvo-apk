@@ -676,6 +676,12 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         commitEdit(Captions.restyle(timeline, ids, style, posY, size), saveNow = !live)
     }
 
+    /** Apply a designed style to typed texts only; auto-caption timing/styles are independent. */
+    fun designText(id: String, style: String, all: Boolean = false) {
+        val ids = if(all) timeline.clips.filter { it.kind == MediaKind.TEXT && it.name != Captions.AUTO_NAME && !it.isCompound }.map { it.id }.toSet() else setOf(id)
+        commitEdit(Captions.restyle(timeline, ids, style, null, null))
+    }
+
     /** Dragging a caption / text in the preview (auto captions move together). */
     fun moveText(id: String, x: Float, y: Float) {
         val clip = timeline.byId(id) ?: return
