@@ -61,10 +61,12 @@ object DesignedTextRenderer {
             "SUNSET" -> LinearGradient(0f,0f,width.toFloat(),px,intArrayOf(0xFFFFCB55.toInt(),0xFFFF4D85.toInt(),0xFF9367FF.toInt()),null,Shader.TileMode.CLAMP)
             "OCEAN" -> LinearGradient(0f,0f,width.toFloat(),px,0xFF50F4DF.toInt(),0xFF4477FF.toInt(),Shader.TileMode.CLAMP)
             "STRIPES","DOTS" -> {
-                val tile=Bitmap.createBitmap(24,24,Bitmap.Config.ARGB_8888)
+                val tileSize=(px*.35f).toInt().coerceAtLeast(4)
+                val edge=tileSize.toFloat()
+                val tile=Bitmap.createBitmap(tileSize,tileSize,Bitmap.Config.ARGB_8888)
                 val tc=Canvas(tile);tc.drawColor(d.color)
-                val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=0x99000000.toInt();strokeWidth=6f }
-                if(texture=="DOTS") tc.drawCircle(12f,12f,4f,p) else tc.drawLine(0f,24f,24f,0f,p)
+                val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=0x99000000.toInt();strokeWidth=edge*.25f }
+                if(texture=="DOTS") tc.drawCircle(edge*.5f,edge*.5f,edge/6f,p) else tc.drawLine(0f,edge,edge,0f,p)
                 BitmapShader(tile,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT)
             }
             else -> null
