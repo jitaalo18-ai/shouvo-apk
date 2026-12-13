@@ -401,15 +401,22 @@ private class TimedOverlay(
     private val visual=Visual.parse(clip.style)
     private val renderer=OverlayRenderer(visual)
     private val baseW = clip.scale * canvasW
-    private val targetW = (baseW * clip.stretchX * visual.width).roundToInt().coerceAtLeast(2)
-    private val targetH = (baseW / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * visual.height).roundToInt().coerceAtLeast(2)
+    private val displayW = (baseW * clip.stretchX * visual.width).roundToInt().coerceAtLeast(2)
+    private val displayH = (baseW / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * visual.height).roundToInt().coerceAtLeast(2)
+    // Keep a magnified overlay from allocating a screen-sized multiple per axis.
+    private val sample=maxOf(1f,displayW/2048f,displayH/2048f,
+        kotlin.math.sqrt(displayW.toFloat()*displayH/2200000f))
+    private val targetW=(displayW/sample).roundToInt().coerceAtLeast(2)
+    private val targetH=(displayH/sample).roundToInt().coerceAtLeast(2)
     private val decodeW=(targetW/visual.width).roundToInt().coerceAtMost(4096)
     private val decodeH=(targetH/visual.height).roundToInt().coerceAtMost(4096)
     private val visible: OverlaySettings = OverlaySettings.Builder()
+        .setScale(displayW.toFloat()/targetW,displayH.toFloat()/targetH)
         .setBackgroundFrameAnchor(clip.posX * 2f - 1f, 1f - clip.posY * 2f)
         .setRotationDegrees(-clip.rotation)       // overlay settings rotate counter-clockwise
         .build()
     private val hidden: OverlaySettings = OverlaySettings.Builder().setAlphaScale(0f).build()
+    private val blank=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888)
     private var bitmap: Bitmap? = null
     private var lastFrame = -1L
     private var retriever: MediaMetadataRetriever? = null
@@ -426,6 +433,7 @@ private class TimedOverlay(
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val timeMs = presentationTimeUs / 1000
+        if (!active(timeMs)) return blank
         if (clip.kind == MediaKind.IMAGE) {
             bitmap?.let { return it }
             val loaded = try {
@@ -435,7 +443,7 @@ private class TimedOverlay(
             }
             return (loaded?.let { fitted(it) } ?: placeholder()).also { bitmap = it }
         }
-        if (!active(timeMs)) return bitmap ?: placeholder().also { bitmap = it }
+
         val sourceMs = clip.sourceStartMs + (timeMs - clip.timelineStartMs)
         val frame = sourceMs / 33
         if (frame != lastFrame || bitmap == null) {

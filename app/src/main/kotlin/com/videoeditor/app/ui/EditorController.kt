@@ -382,7 +382,8 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
                 if(!c.contains(position))player.seekTo(c.timelineStartMs)
             }
             draftId=c.id
-            draftVisual=com.videoeditor.core.Visual.parse(c.style)
+            val saved=com.videoeditor.core.Visual.parse(c.style)
+            draftVisual=if(name=="Green screen" && saved.key==0) saved.copy(key=android.graphics.Color.GREEN) else saved
             allCuts=false
         }
         tool=name
@@ -437,10 +438,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
                 val raw = clipFrom(app.library.toMediaInfo(item), Track.OVERLAY, timelineStartMs = position, libraryItemId = item.id)
                 val clip=if(green) raw.copy(scale=minOf(1f,raw.aspect/canvasAspect)) else raw
                 commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
-                if(green){
-                    openTool("Green screen",clip)
-                    draftVisual=draftVisual?.copy(key=android.graphics.Color.GREEN)
-                }
+                if(green)openTool("Green screen",clip)
             } finally { busy = null }
         }
     }

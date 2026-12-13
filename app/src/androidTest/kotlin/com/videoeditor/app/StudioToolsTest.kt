@@ -43,6 +43,9 @@ class StudioToolsTest {
             val edited=a.copy(style=v.encode())
             assertEquals(v,Visual.parse(edited.toEntity(1).toClip().style))
             val m=CutMotion(listOf(edited,b))
+            val split=TimelineOps.split(Timeline(listOf(edited,b)),edited.id,600){"second"}.timeline.main
+            assertEquals("None",Visual.parse(split.first().style).transition)
+            assertEquals(v,Visual.parse(split[1].style))
             assertEquals(CutPose(),m.at(1139))
             assertNotEquals(name,CutPose(),m.at(1175))
             assertEquals(CutPose(),m.at(1261))

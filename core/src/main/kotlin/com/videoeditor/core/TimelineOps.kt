@@ -43,6 +43,13 @@ object TimelineOps {
      * Splits [clipId] at [timelineMs] into two independent clips that reference the same source.
      * The left part keeps the original id; the right part gets [newId].
      */
+    // A transition belongs to the outgoing edge, not to every new piece after a cut.
+    private fun Clip.withoutJoin(): Clip {
+        if(track!=Track.MAIN || !style.startsWith("V1|"))return this
+        val v=Visual.parse(style)
+        return if(v.transition=="None") this else copy(style=v.copy(transition="None").encode())
+    }
+
     fun split(t: Timeline, clipId: String, timelineMs: Long, newId: () -> String): EditResult {
         val clip = t.byId(clipId) ?: return EditResult(t, false, "Clip not found")
         if (timelineMs < clip.timelineStartMs + MIN_SPLIT_MS ||
@@ -52,7 +59,7 @@ object TimelineOps {
         }
         val cutSource = clip.sourceStartMs + (timelineMs - clip.timelineStartMs)
         // a fade in stays at the start, a fade out at the end
-        val left = clip.copy(sourceEndMs = cutSource, audio = clip.audio.copy(fadeOutMs = 0))
+        val left = clip.withoutJoin().copy(sourceEndMs = cutSource, audio = clip.audio.copy(fadeOutMs = 0))
         val right = clip.copy(
             id = newId(),
             sourceStartMs = cutSource,
@@ -93,7 +100,7 @@ object TimelineOps {
             return EditResult(t, false, "Nothing to remove")
         }
         val pieces = keep.mapIndexed { i, r ->
-            clip.copy(
+            (if(i==keep.lastIndex) clip else clip.withoutJoin()).copy(
                 id = if (i == 0) clip.id else newId(),
                 sourceStartMs = r.startMs,
                 sourceEndMs = r.endMs,
@@ -123,7 +130,7 @@ object TimelineOps {
             timelineMs < target.timelineStartMs + MIN_SPLIT_MS -> main.add(idx, incoming)
             else -> {
                 val cut = target.timelineToSource(timelineMs)
-                main[idx] = target.copy(sourceEndMs = cut)
+                main[idx] = target.withoutJoin().copy(sourceEndMs = cut)
                 main.add(idx + 1, incoming)
                 main.add(idx + 2, target.copy(id = newId(), sourceStartMs = cut, selected = false))
             }

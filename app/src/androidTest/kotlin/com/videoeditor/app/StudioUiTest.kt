@@ -39,5 +39,24 @@ class StudioUiTest {
         tap("Voice")
         rule.onNodeWithTag("takeRecord").assertExists()
         Shots.take("studioVoice")
+        rule.onNodeWithTag("takeRecord").performClick()
+        rule.waitUntil(15000){rule.onAllNodesWithTag("takeStop").fetchSemanticsNodes().isNotEmpty()}
+        android.os.SystemClock.sleep(1000)
+        rule.onNodeWithTag("takeStop").performClick()
+        rule.onNodeWithTag("takeSave").performClick()
+        rule.waitUntil(15000){ctl.timeline.track(Track.SFX).isNotEmpty()}
+        rule.runOnIdle {
+            val t=ctl.timeline.track(Track.SFX).single()
+            assertTrue(t.hasAudio && t.durationMs>200)
+            assertNotNull(t.libraryItemId)
+            ctl.addOverlay(Fixtures.uri("portrait_test.mp4"),green=true)
+        }
+        rule.waitUntil(20000){rule.onAllNodesWithTag("choice_Blue").fetchSemanticsNodes().isNotEmpty()}
+        rule.onNodeWithTag("choice_Blue").performClick()
+        Shots.take("studioKey")
+        rule.onNodeWithTag("toolApply").performClick()
+        rule.runOnIdle {
+            assertEquals(android.graphics.Color.BLUE,Visual.parse(ctl.timeline.track(Track.OVERLAY).single().style).key)
+        }
     }
 }

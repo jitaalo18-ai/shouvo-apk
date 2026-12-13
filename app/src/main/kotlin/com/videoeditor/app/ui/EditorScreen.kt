@@ -351,6 +351,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                         if (selected.track == Track.MAIN) {
                             // working tools first
                             ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
+                            ToolButton(Icons.Filled.SwapHoriz, "Transition") { ctl.openTool("Transition") }
                             if (selected.isCompound) {
                                 ToolButton(Icons.Filled.CallSplit, "Uncompound") { ctl.uncompoundSelected() }
                             } else {
@@ -371,7 +372,6 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.Layers, "Overlay") { importOverlay() }
                     ToolButton(Icons.Filled.Folder, "Overlay Folder") { ctl.library = LibraryKind.OVERLAYS }
                     ToolButton(Icons.Filled.Search, "Image Search") { ctl.player.pause(); ctl.imageSearch = true }
-                            ToolButton(Icons.Filled.SwapHoriz, "Transition") { ctl.openTool("Transition") }
                             ToolButton(Icons.Filled.AutoAwesome, "Effects") { ctl.comingSoon("Effects") }
                             ToolButton(Icons.Filled.Tune, "Adjust") { ctl.comingSoon("Adjust") }
                             ToolButton(Icons.Filled.PhotoFilter, "Filters") { ctl.comingSoon("Filters") }
