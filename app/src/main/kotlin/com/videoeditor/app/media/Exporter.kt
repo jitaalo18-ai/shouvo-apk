@@ -12,6 +12,8 @@ import android.os.Looper
 import android.provider.MediaStore
 import androidx.media3.common.MimeTypes
 import com.videoeditor.core.ExportPolicy
+import com.videoeditor.core.Visual
+import com.videoeditor.core.CutMotion
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
@@ -240,15 +242,19 @@ class Exporter(private val context: Context) {
         for (c in main) {
             val fit: Effect = Presentation.createForWidthAndHeight(canvasW, canvasH, Presentation.LAYOUT_SCALE_TO_FIT)
             val videoEffects = ArrayList<Effect>()
+            val visual=Visual.parse(c.style)
+            if (visual.cropped) videoEffects.add(androidx.media3.effect.Crop(
+                visual.left*2-1,(visual.left+visual.width)*2-1,
+                1-(visual.top+visual.height)*2,1-visual.top*2))
             videoEffects.add(fit)
             // Zoom / position chosen in the preview: scale around the centre, then move.
             val zoom = TimelineOps.mainZoom(c)
-            if (zoom != 1f || c.posX != 0.5f || c.posY != 0.5f || c.rotation != 0f || c.stretchX != 1f || c.stretchY != 1f) {
+            if (visual.mirror || zoom != 1f || c.posX != 0.5f || c.posY != 0.5f || c.rotation != 0f || c.stretchX != 1f || c.stretchY != 1f) {
                 // The matrix works in frame coordinates that run -1..1 on both axes (y up), so the
                 // rotation is done in an aspect-corrected space to avoid skewing the picture.
                 val frameAspect = canvasW.toFloat() / canvasH
                 val matrix = Matrix()
-                matrix.postScale(zoom * c.stretchX, zoom * c.stretchY)
+                matrix.postScale(zoom * c.stretchX * (if(visual.mirror) -1f else 1f), zoom * c.stretchY)
                 matrix.postScale(frameAspect, 1f)
                 matrix.postRotate(-c.rotation)
                 matrix.postScale(1f / frameAspect, 1f)
@@ -284,9 +290,23 @@ class Exporter(private val context: Context) {
         }
 
         val builder = Composition.Builder(sequences)
-        if (overlays.isNotEmpty()) {
-            builder.setEffects(Effects(noAudio, overlays.chunked(15).map { OverlayEffect(ImmutableList.copyOf(it)) }))
+        val motion=CutMotion(main)
+        val chain=mutableListOf<Effect>()
+        if(motion.enabled){
+            val aspect=canvasW.toFloat()/canvasH
+            chain.add(MatrixTransformation { us ->
+                val pose=motion.at(us/1000)
+                Matrix().apply {
+                    postScale(pose.scale*aspect,pose.scale)
+                    postRotate(-pose.angle)
+                    postScale(1f/aspect,1f)
+                    postTranslate(pose.dx*2,-pose.dy*2)
+                }
+            })
         }
+        val layers=if(motion.enabled) listOf<TextureOverlay>(CutLayer(motion,canvasW,canvasH))+overlays else overlays
+        chain.addAll(layers.chunked(15).map { OverlayEffect(ImmutableList.copyOf(it)) })
+        if(chain.isNotEmpty()) builder.setEffects(Effects(noAudio,chain))
         // A main track that starts with a silent item but has sound later needs a silent audio
         // track generated from the start.
         if (main.any { it.hasAudio } && !main.first().hasAudio) {
@@ -378,9 +398,13 @@ private class TimedOverlay(
     canvasW: Int,
     canvasH: Int,
 ) : BitmapOverlay() {
+    private val visual=Visual.parse(clip.style)
+    private val renderer=OverlayRenderer(visual)
     private val baseW = clip.scale * canvasW
-    private val targetW = (baseW * clip.stretchX).roundToInt().coerceAtLeast(2)
-    private val targetH = (baseW / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY).roundToInt().coerceAtLeast(2)
+    private val targetW = (baseW * clip.stretchX * visual.width).roundToInt().coerceAtLeast(2)
+    private val targetH = (baseW / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * visual.height).roundToInt().coerceAtLeast(2)
+    private val decodeW=(targetW/visual.width).roundToInt().coerceAtMost(4096)
+    private val decodeH=(targetH/visual.height).roundToInt().coerceAtMost(4096)
     private val visible: OverlaySettings = OverlaySettings.Builder()
         .setBackgroundFrameAnchor(clip.posX * 2f - 1f, 1f - clip.posY * 2f)
         .setRotationDegrees(-clip.rotation)       // overlay settings rotate counter-clockwise
@@ -393,7 +417,8 @@ private class TimedOverlay(
     private fun active(timeMs: Long) = timeMs >= clip.timelineStartMs && timeMs < clip.timelineEndMs
 
     private fun fitted(src: Bitmap): Bitmap =
-        if (src.width == targetW && src.height == targetH) src
+        if (visual.cropped || visual.mirror || visual.key!=0) renderer.render(src,targetW,targetH)
+        else if (src.width == targetW && src.height == targetH) src
         else Bitmap.createScaledBitmap(src, targetW, targetH, true)
 
     private fun placeholder(): Bitmap =
@@ -404,7 +429,7 @@ private class TimedOverlay(
         if (clip.kind == MediaKind.IMAGE) {
             bitmap?.let { return it }
             val loaded = try {
-                Thumbnails.decodeImage(context, Uri.parse(clip.sourceUri), maxOf(targetW, targetH))
+                Thumbnails.decodeImage(context, Uri.parse(clip.sourceUri), maxOf(decodeW, decodeH))
             } catch (e: Exception) {
                 null
             }
@@ -420,7 +445,7 @@ private class TimedOverlay(
                     it.setDataSource(context, Uri.parse(clip.sourceUri))
                     retriever = it
                 }
-                r.getScaledFrameAtTime(sourceMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST, targetW, targetH)
+                r.getScaledFrameAtTime(sourceMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST, decodeW, decodeH)
             } catch (e: Exception) {
                 null
             }

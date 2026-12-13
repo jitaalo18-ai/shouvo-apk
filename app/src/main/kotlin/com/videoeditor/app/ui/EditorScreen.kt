@@ -1,6 +1,11 @@
 package com.videoeditor.app.ui
 
 import android.view.TextureView
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import com.videoeditor.core.CutMotion
+import com.videoeditor.app.media.drawCover
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -179,6 +184,9 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
         val kind = ctl.library
         if (kind != null) ctl.importToLibrary(kind, uris)
     }
+    val greenPicker = rememberMediaImporter(videoOnly=false,multiple=false){ uris ->
+        uris.firstOrNull()?.let { ctl.addOverlay(it,true) }
+    }
     val importOverlay = rememberMediaImporter(videoOnly = false, multiple = false) { uris ->
         uris.firstOrNull()?.let { ctl.addOverlay(it) }
     }
@@ -332,7 +340,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                     ToolButton(Icons.Filled.ClosedCaption, "Captions") { ctl.captionSheet = true }
                     ToolButton(Icons.Filled.TextFields, "Text") { ctl.addText() }
                     ToolButton(Icons.Filled.MergeType, "Compound") { ctl.startCompound() }
-                    ToolButton(Icons.Filled.Mic, "Voice") { ctl.comingSoon("Voice") }
+                    ToolButton(Icons.Filled.Mic, "Voice") { ctl.openTool("Voice") }
                 }
             } else {
                 Row(Modifier.fillMaxWidth().background(Panel).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -363,17 +371,17 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.Layers, "Overlay") { importOverlay() }
                     ToolButton(Icons.Filled.Folder, "Overlay Folder") { ctl.library = LibraryKind.OVERLAYS }
                     ToolButton(Icons.Filled.Search, "Image Search") { ctl.player.pause(); ctl.imageSearch = true }
-                            // shown now, functions come in later versions
+                            ToolButton(Icons.Filled.SwapHoriz, "Transition") { ctl.openTool("Transition") }
                             ToolButton(Icons.Filled.AutoAwesome, "Effects") { ctl.comingSoon("Effects") }
                             ToolButton(Icons.Filled.Tune, "Adjust") { ctl.comingSoon("Adjust") }
                             ToolButton(Icons.Filled.PhotoFilter, "Filters") { ctl.comingSoon("Filters") }
-                            ToolButton(Icons.Filled.Crop, "Crop") { ctl.comingSoon("Crop") }
-                            ToolButton(Icons.Filled.Flip, "Mirror") { ctl.comingSoon("Mirror") }
+                            ToolButton(Icons.Filled.Crop, "Crop") { ctl.openTool("Crop") }
+                            ToolButton(Icons.Filled.Flip, "Mirror") { ctl.mirrorSelected() }
                             ToolButton(Icons.Filled.Person, "Cutout") { ctl.comingSoon("Cutout") }
                             ToolButton(Icons.Filled.Vignette, "Mask") { ctl.comingSoon("Mask") }
                             ToolButton(Icons.Filled.Opacity, "Opacity") { ctl.comingSoon("Opacity") }
                             ToolButton(Icons.Filled.SwapHoriz, "Replace") { ctl.comingSoon("Replace") }
-                            ToolButton(Icons.Filled.Wallpaper, "Green screen") { ctl.comingSoon("Green screen") }
+                            ToolButton(Icons.Filled.Wallpaper, "Green screen") { ctl.player.pause(); ctl.message="Choose a foreground image or video"; greenPicker() }
                         } else if (selected.track == Track.OVERLAY) {
                             ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
                             if (selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver, "Voice enhance") { ctl.openVoice() }
@@ -383,13 +391,14 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.FileCopy, "Duplicate") { ctl.duplicateSelected() }
                             ToolButton(Icons.Filled.MergeType, "Compound") { ctl.startCompound() }
                             ToolButton(Icons.Filled.Delete, "Delete") { ctl.deleteSelected() }
-                            // shown now, functions come in later versions
+                            ToolButton(Icons.Filled.Crop,"Crop"){ctl.openTool("Crop")}
+                            ToolButton(Icons.Filled.Wallpaper,"Green screen"){ctl.openTool("Green screen")}
                             ToolButton(Icons.Filled.Opacity, "Opacity") { ctl.comingSoon("Opacity") }
                             ToolButton(Icons.Filled.SwapHoriz, "Replace") { ctl.comingSoon("Replace") }
                             ToolButton(Icons.Filled.Vignette, "Mask") { ctl.comingSoon("Mask") }
                             ToolButton(Icons.Filled.PhotoFilter, "Filters") { ctl.comingSoon("Filters") }
                             ToolButton(Icons.Filled.Tune, "Adjust") { ctl.comingSoon("Adjust") }
-                            ToolButton(Icons.Filled.Flip, "Mirror") { ctl.comingSoon("Mirror") }
+                            ToolButton(Icons.Filled.Flip, "Mirror") { ctl.mirrorSelected() }
                             ToolButton(Icons.Filled.Person, "Cutout") { ctl.comingSoon("Cutout") }
                         } else if (selected.track == Track.TEXT) {
                             if (selected.kind == MediaKind.TEXT) {
@@ -443,6 +452,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
         AutoCutSheet(ctl, review)
     }
 
+    if(ctl.tool.isNotEmpty()) VisualTools(ctl)
     if (ctl.captionSheet) CaptionSheet(ctl)
     ctl.editingTextId?.let { TextEditDialog(ctl, it) }
     if (ctl.textStyleSheet) TextStyleSheet(ctl)
@@ -677,7 +687,8 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
 
         // Where a main clip sits: fitted into the frame, then zoomed / moved / rotated.
         fun placeFor(c: Clip): Modifier {
-            val clipAspect = c.aspect.coerceAtLeast(0.01f)
+            val v=ctl.previewVisual(c)
+            val clipAspect = c.aspect.coerceAtLeast(0.01f)*v.width/v.height
             val fitW: Dp = if (clipAspect > aspect) canvasW else canvasH * clipAspect
             val zoomed = fitW * TimelineOps.mainZoom(c)
             val w = zoomed * c.stretchX
@@ -686,13 +697,23 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
                 .offset(x = canvasW * c.posX - w / 2, y = canvasH * c.posY - h / 2)
                 .size(w, h)
                 .rotate(c.rotation)
+                .sourceWindow(v)
         }
         val place: Modifier = if (current != null) placeFor(current) else Modifier
+        val motion=remember(ctl.flat,ctl.draftVisual,ctl.allCuts){
+            CutMotion(ctl.flat.main.map { it.copy(style=ctl.previewVisual(it).encode()) })
+        }
+        val pose=motion.at(position)
         val liveFrame by LiveFrames.frame.collectAsState()
 
         // Not clipped itself, so the selection border may reach outside the frame.
         Box(Modifier.size(canvasW, canvasH)) {
             Box(Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
+                Box(Modifier.matchParentSize().graphicsLayer {
+                    scaleX=pose.scale;scaleY=pose.scale
+                    rotationZ=pose.angle
+                    translationX=size.width*pose.dx;translationY=size.height*pose.dy
+                }) {
                 if (current != null) {
                     AndroidView(
                         factory = { context ->
@@ -716,6 +737,10 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
                     }
                 }
 
+                }
+                if(pose.amount>0) androidx.compose.foundation.Canvas(Modifier.matchParentSize()){
+                    drawIntoCanvas { drawCover(it.nativeCanvas,size.width,size.height,pose) }
+                }
                 // While a trim handle is dragged: the exact frame at the moving edge.
                 val trimmed = ctl.liveTrimPiece
                 val frame = liveFrame
@@ -869,8 +894,9 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
     val owner = Compound.ownerId(clip.id)
     val isPiece = owner != clip.id
     val picked = ctl.multiPick?.contains(owner) == true
-    val w = canvasW * clip.scale * clip.stretchX
-    val h = canvasW * clip.scale / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY
+    val v=ctl.previewVisual(clip)
+    val w = canvasW * clip.scale * clip.stretchX * v.width
+    val h = canvasW * clip.scale / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * v.height
     // Gestures are read before the rotation is applied, so drags follow the finger on screen.
     var modifier = Modifier
         .offset(x = canvasW * clip.posX - w / 2, y = canvasH * clip.posY - h / 2)
@@ -907,8 +933,8 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
                     drag.y += pan.y / canvasHPx
                     val scale = c.scale * zoom
                     val turn = c.rotation + rotation
-                    val wPx = canvasWPx * scale * c.stretchX
-                    val hPx = canvasWPx * scale / c.aspect.coerceAtLeast(0.01f) * c.stretchY
+                    val wPx = canvasWPx * scale * c.stretchX * ctl.previewVisual(c).width
+                    val hPx = canvasWPx * scale / c.aspect.coerceAtLeast(0.01f) * c.stretchY * ctl.previewVisual(c).height
                     val (boxW, boxH) = Align.boundingBox(wPx, hPx, turn)
                     val snapped = Align.snap(drag.x, drag.y, boxW, boxH, canvasWPx, canvasHPx, tolerancePx)
                     if (Align.newlyOn(drag.guides, snapped.guides)) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -921,9 +947,10 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
     modifier = modifier.rotate(clip.rotation)
     if (clip.selected || picked) modifier = modifier.border(2.dp, GuideYellow)
     Box(modifier) {
-        if (clip.kind == MediaKind.IMAGE) {
+        if(v.key!=0) KeyPreview(ctl,clip,v)
+        else if (clip.kind == MediaKind.IMAGE) {
             Thumb(
-                clip.sourceUri, MediaKind.IMAGE, 0, Modifier.fillMaxSize(),
+                clip.sourceUri, MediaKind.IMAGE, 0, Modifier.fillMaxSize().sourceWindow(v),
                 maxSize = 1080, contentScale = ContentScale.FillBounds, background = Color.Transparent,
             )
         } else {
@@ -932,7 +959,7 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
                     TextureView(context).also { ctl.player.bindOverlayView(clip.id, it) }
                 },
                 onRelease = { ctl.player.bindOverlayView(clip.id, null) },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().sourceWindow(v),
             )
         }
     }

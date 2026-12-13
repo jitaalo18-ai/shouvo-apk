@@ -55,6 +55,13 @@ class PlaybackController(private val context: Context, private val scope: Corout
     private var mainSignature: List<String> = emptyList()
     private var pendingApply: Job? = null
     private var auxClips: List<Clip> = emptyList()
+    private var mutedForTake=false
+    fun muteForTake(mute:Boolean){
+        if(released)return
+        mutedForTake=mute
+        main.volume=if(mute)0f else 1f
+        aux.values.forEach { it.volume=main.volume }
+    }
     private val aux = HashMap<String, ExoPlayer>()
     private val auxFx = HashMap<String, FxState>()
     /** The isolated voice file each overlay / sound player plays ("" = its own sound). */
@@ -352,6 +359,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
             val item = auxItem(c)
             auxVoice[c.id] = item.second
             auxSource[c.id] = c.sourceUri
+            if(mutedForTake)p.volume=0f
             aux[c.id] = p
             p.setMediaItem(item.first, c.timelineToSource(position))
             p.playWhenReady = false

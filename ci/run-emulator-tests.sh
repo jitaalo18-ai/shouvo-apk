@@ -17,7 +17,12 @@ if [ -d ci-data ]; then
   for f in ci-data/*; do adb push "$f" /data/local/tmp/nn/ > /dev/null && echo "pushed $f"; done
 fi
 adb logcat -c
-adb shell am instrument -w -r $PKG.test/androidx.test.runner.AndroidJUnitRunner > "$OUT/instrumentation.txt" 2>&1
+# Explicit smoke branches run the studio feature suite; normal branches run all tests.
+filter=()
+if [[ "${GITHUB_REF_NAME:-}" == smoke/studio-* ]]; then
+  filter=(-e class "$PKG.StudioToolsTest,$PKG.StudioUiTest,$PKG.TextDesignTest")
+fi
+adb shell am instrument -w -r "${filter[@]}" $PKG.test/androidx.test.runner.AndroidJUnitRunner > "$OUT/instrumentation.txt" 2>&1
 STATUS=$?
 timeout 120 adb logcat -d -v time > "$OUT/logcat.txt" 2>&1
 timeout 180 adb exec-out run-as $PKG tar -cf - files/shots > "$OUT/shots.tar" 2>/dev/null && tar -xf "$OUT/shots.tar" -C "$OUT" && rm "$OUT/shots.tar"

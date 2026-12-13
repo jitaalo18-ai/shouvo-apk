@@ -353,15 +353,94 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     // ---- Step 8: Overlay -----------------------------------------------------------------
 
-    fun addOverlay(uri: Uri) {
+    var tool by mutableStateOf("")
+    var draftVisual by mutableStateOf<com.videoeditor.core.Visual?>(null)
+    var draftId by mutableStateOf("")
+    var allCuts by mutableStateOf(false)
+
+    fun mirrorSelected(){
+        val c=timeline.selected ?: return
+        if(c.isCompound){message="Uncompound this clip first.";return}
+        val v=com.videoeditor.core.Visual.parse(c.style)
+        commitEdit(Timeline(timeline.clips.map { if(it.id==c.id)c.copy(style=v.copy(mirror=!v.mirror).encode()) else it }))
+    }
+
+    fun openTool(name:String, target:Clip?=timeline.selected) {
+        player.pause()
+        if(name!="Voice"){
+            var c=target ?: return
+            if(name=="Transition"){
+                val list=timeline.main
+                if(list.size<2){message="Add another clip or split the video first.";return}
+                if(list.last().id==c.id)c=list[list.lastIndex-1]
+                if(c.isCompound || list.getOrNull(list.indexOf(c)+1)?.isCompound==true){
+                    message="Uncompound the clips before adding a transition.";return
+                }
+                player.seekTo((c.timelineEndMs-650).coerceAtLeast(c.timelineStartMs))
+            } else {
+                if(c.isCompound){message="Uncompound this clip first.";return}
+                if(!c.contains(position))player.seekTo(c.timelineStartMs)
+            }
+            draftId=c.id
+            draftVisual=com.videoeditor.core.Visual.parse(c.style)
+            allCuts=false
+        }
+        tool=name
+    }
+
+    fun previewVisual(c:Clip):com.videoeditor.core.Visual {
+        val v=com.videoeditor.core.Visual.parse(c.style)
+        val draft=draftVisual ?: return v
+        if(c.id==draftId)return draft
+        return if(allCuts && c.track==Track.MAIN && tool=="Transition") v.copy(transition=draft.transition,ms=draft.ms) else v
+    }
+
+    fun closeTool(apply:Boolean=false){
+        player.pause()
+        if(apply && draftVisual!=null){
+            val main=timeline.main
+            val targets=if(allCuts) main.zipWithNext().filter { !it.first.isCompound && !it.second.isCompound }.map { it.first.id }.toSet() else setOf(draftId)
+            val next=Timeline(timeline.clips.map { if(it.id in targets) it.copy(style=previewVisual(it).encode()) else it })
+            if(next!=timeline)commitEdit(next)
+        }
+        tool=""
+        draftVisual=null
+        draftId=""
+        allCuts=false
+    }
+
+    fun insertTake(file:java.io.File,start:Long){
+        busy=Busy("Saving voice…")
+        scope.launch {
+            try {
+                val item=app.library.importItems(LibraryKind.SOUND_FX,listOf(Uri.fromFile(file))).singleOrNull()
+                if(item==null){message="Could not save this take. Check free space.";return@launch}
+                val info=app.library.toMediaInfo(item)
+                val length=minOf(info.durationMs,timeline.durationMs-start)
+                if(length<50){message="Voice saved in Sound FX.";return@launch}
+                val clip=clipFrom(info,Track.SFX,start,item.id).copy(sourceEndMs=length)
+                commitEdit(TimelineOps.select(TimelineOps.addClip(timeline,clip),clip.id))
+                player.seekTo(start)
+                message="Voice added and saved in Sound FX."
+            }catch(e:Exception){message="Recording could not be saved."}
+            finally {file.delete();busy=null}
+        }
+    }
+
+    fun addOverlay(uri: Uri, green:Boolean=false) {
         if (busy != null) return
         busy = Busy("Saving overlay…")
         scope.launch {
             try {
                 val item = app.library.importItems(LibraryKind.OVERLAYS, listOf(uri)).singleOrNull()
                 if (item == null) { message = "Choose a supported image or video and check free storage."; return@launch }
-                val clip = clipFrom(app.library.toMediaInfo(item), Track.OVERLAY, timelineStartMs = position, libraryItemId = item.id)
+                val raw = clipFrom(app.library.toMediaInfo(item), Track.OVERLAY, timelineStartMs = position, libraryItemId = item.id)
+                val clip=if(green) raw.copy(scale=minOf(1f,raw.aspect/canvasAspect)) else raw
                 commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
+                if(green){
+                    openTool("Green screen",clip)
+                    draftVisual=draftVisual?.copy(key=android.graphics.Color.GREEN)
+                }
             } finally { busy = null }
         }
     }

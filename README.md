@@ -1,4 +1,10 @@
-# Nock Nock (Android video editor) - v0.30 source
+# Nock Nock (Android video editor) - v0.31 source
+
+Voice: deselect the clip, tap Voice, allow microphone access, then Record. Video plays muted. Stop and Use take to insert at the starting playhead and retain an audio copy in Sound FX.
+Crop and Mirror: select a main clip or overlay. Crop changes the visible source rectangle, not the project canvas. Mirror toggles horizontally.
+Transition: select a main clip and apply an effect at its following cut (previous cut on the last clip). Preview, adjust duration, or apply to all eligible cuts. Effects animate around a cut without changing audio timing.
+Green screen: with a main clip selected, choose the foreground image/video. On an existing overlay choose Green screen directly. Sample a colour from the source, then tune intensity, soft edges and spill. This is chroma key, not person segmentation.
+
 
 V0.30 continues the V0.28 Favourites line. Text supports Bengali, 18 presets, six textures and independent entrance/exit animations. Zoom opacity follows the same easing as its scale. This branch uses the Favourites database; do not install over the separate split-screen database build.
 
