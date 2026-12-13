@@ -140,13 +140,18 @@ fun ProjectsScreen(app: App, onOpen: (Long) -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
-        Text("Projects", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Nock Nock", fontSize=27.sp, fontWeight=FontWeight.Bold, letterSpacing=(-0.7).sp)
+            Spacer(Modifier.width(10.dp))
+            Text(com.videoeditor.app.BuildConfig.VERSION_NAME, color=Accent, fontWeight=FontWeight.Bold, fontSize=13.sp,
+                modifier=Modifier.background(Accent.copy(alpha=0.13f),RoundedCornerShape(8.dp)).padding(horizontal=9.dp,vertical=4.dp))
+        }
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = { importMedia() },
             enabled = !importing,
             shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(vertical = 18.dp),
+            contentPadding = PaddingValues(vertical = 25.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (importing) {
@@ -174,9 +179,14 @@ fun ProjectsScreen(app: App, onOpen: (Long) -> Unit) {
             Text("Extract Music from Video", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Projects", fontWeight=FontWeight.Bold,fontSize=19.sp,modifier=Modifier.weight(1f))
+            Text("${projects.size}",fontSize=14.sp,color=Color.LightGray)
+        }
+        Spacer(Modifier.height(12.dp))
         if (projects.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No projects yet.\nTap New Project to pick videos and images.", color = Color.Gray)
+                Text("No projects yet.\nTap New Project to pick videos and images.", color = Color.LightGray, textAlign=TextAlign.Center)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {

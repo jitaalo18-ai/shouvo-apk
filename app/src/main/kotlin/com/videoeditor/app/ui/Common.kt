@@ -56,7 +56,7 @@ import java.util.Locale
 
 val Bg = Color(0xFF0E0F12)
 val Panel = Color(0xFF1B1D23)
-val Accent = Color(0xFF4F7CFF)
+val Accent = Color(0xFF43E4CE)
 
 /** Selection frame and alignment guides in the preview (yellow, like Instagram Edits). */
 val GuideYellow = Color(0xFFFFD60A)
@@ -87,7 +87,7 @@ fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Accent,
-            onPrimary = Color.White,
+            onPrimary = Color(0xFF071B19),
             background = Bg,
             surface = Bg,
             surfaceVariant = Panel,

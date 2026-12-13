@@ -36,6 +36,7 @@ class StudioUiTest {
             assertEquals("None",Visual.parse(ctl.timeline.main.first().style).transition)
             ctl.select(null)
         }
+        tap("Audio")
         tap("Voice")
         rule.onNodeWithTag("takeRecord").assertExists()
         Shots.take("studioVoice")

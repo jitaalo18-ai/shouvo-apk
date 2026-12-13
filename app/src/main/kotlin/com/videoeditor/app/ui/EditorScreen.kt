@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -228,15 +229,14 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Filled.Close, contentDescription = "Close project")
                 }
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Nock Nock ${com.videoeditor.app.BuildConfig.VERSION_NAME}", color=Accent, fontWeight=FontWeight.Bold, fontSize=11.sp, lineHeight=14.sp, maxLines=1)
                     Text(
-                        ctl.projectName,
-                        modifier = Modifier.weight(1f, fill = false),
+                        ctl.projectName, fontSize=14.sp, lineHeight=18.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = Color.Gray)
                 }
                 IconButton(onClick = { ctl.player.pause(); ctl.imageSearch = true }) {
                     Icon(Icons.Filled.Search, contentDescription = "Search")
@@ -253,7 +253,8 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                     },
                     enabled = ctl.loaded && ctl.busy == null,
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                    contentPadding = PaddingValues(horizontal=13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.Black),
                 ) {
                     Text("Export", fontWeight = FontWeight.SemiBold)
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -262,15 +263,18 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             }
 
             // video preview
-            Box(Modifier.weight(1f).fillMaxWidth().background(Panel).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                 if (ctl.loaded) LivePreview(ctl)
             }
 
-            // transport row: play on the left, time in the middle, undo / redo on the right
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
+                        PlayheadTime(ctl)
+                        Text(formatTime(ctl.timeline.durationMs),fontSize=11.sp,lineHeight=13.sp,color=Color.LightGray,maxLines=1)
+                    }
+                    FormatMenu(ctl)
+                }
                 IconButton(onClick = { ctl.player.toggle() }) {
                     Icon(
                         if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -278,13 +282,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                         modifier = Modifier.size(34.dp),
                     )
                 }
-                FormatMenu(ctl)
-                Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    PlayheadTime(ctl)
-                    Text(formatTime(ctl.timeline.durationMs), fontSize = 12.sp, color = Color.Gray)
-                }
-                Spacer(Modifier.weight(1f))
+                Row(Modifier.weight(1f),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
                 Text(
                     "W\u00D7H",
                     fontSize = 13.sp,
@@ -302,6 +300,8 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                 IconButton(onClick = { ctl.redo() }, enabled = ctl.canRedo) {
                     Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
                 }
+            }
+
             }
 
             // W x H panel: make the selected clip (or the one under the playhead) wider / taller
@@ -330,117 +330,92 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             // toolbars
             val selected = ctl.timeline.selected
             val clipboard = EditorController.clipboard
+            var shelf by remember(selected?.id,ctl.multiPick!=null) { mutableStateOf("") }
+            androidx.activity.compose.BackHandler(enabled=shelf.isNotEmpty()){shelf=""}
             if (ctl.multiPick != null) {
                 MultiSelectBar(ctl)
             } else if (selected == null) {
-                Row(
-                    Modifier.fillMaxWidth().background(Bg).horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (clipboard != null) ToolButton(Icons.Filled.ContentPaste, "Paste") { ctl.paste() }
-                    ToolButton(Icons.Filled.KeyboardVoice, "Isolate voice", on = ctl.isolateOn) { ctl.toggleIsolateVoice() }
-                    ToolButton(Icons.Filled.GraphicEq, "Sound FX") { ctl.library = LibraryKind.SOUND_FX }
-                    ToolButton(Icons.Filled.MusicNote, "BG MUSIC") { ctl.library = LibraryKind.MUSIC }
-                    ToolButton(Icons.Filled.Movie, "Video FX") { ctl.library = LibraryKind.VIDEO_FX }
-                    ToolButton(Icons.Filled.Layers, "Overlay") { importOverlay() }
-                    ToolButton(Icons.Filled.Folder, "Overlay Folder") { ctl.library = LibraryKind.OVERLAYS }
-                    ToolButton(Icons.Filled.Search, "Image Search") { ctl.player.pause(); ctl.imageSearch = true }
-                    ToolButton(Icons.Filled.ClosedCaption, "Captions") { ctl.captionSheet = true }
-                    ToolButton(Icons.Filled.TextFields, "Text") { ctl.addText() }
-                    ToolButton(Icons.Filled.MergeType, "Compound") { ctl.startCompound() }
-                    ToolButton(Icons.Filled.Mic, "Voice") { ctl.openTool("Voice") }
+                Row(Modifier.fillMaxWidth().background(Panel).padding(vertical=7.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    if(shelf.isNotEmpty()) IconButton(onClick={shelf=""}){
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,"Back to tools")
+                    }
+                    key(shelf) {
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                            when(shelf) {
+                                "Audio" -> {
+                                    ToolButton(Icons.Filled.MusicNote,"BG Music"){ctl.library=LibraryKind.MUSIC}
+                                    ToolButton(Icons.Filled.GraphicEq,"Sound FX"){ctl.library=LibraryKind.SOUND_FX}
+                                    ToolButton(Icons.Filled.Mic,"Voice"){ctl.openTool("Voice")}
+                                    ToolButton(Icons.Filled.KeyboardVoice,"Isolate voice",on=ctl.isolateOn){ctl.toggleIsolateVoice()}
+                                }
+                                "Overlay" -> {
+                                    ToolButton(Icons.Filled.Add,"Add overlay"){importOverlay()}
+                                    ToolButton(Icons.Filled.Folder,"Overlay Folder"){ctl.library=LibraryKind.OVERLAYS}
+                                    ToolButton(Icons.Filled.Search,"Image Search"){ctl.player.pause();ctl.imageSearch=true}
+                                    ToolButton(Icons.Filled.Wallpaper,"Green screen"){ctl.player.pause();greenPicker()}
+                                }
+                                else -> {
+                                    ToolButton(Icons.Filled.ContentCut,"Edit"){
+                                        TimelineOps.locate(ctl.timeline,ctl.player.positionMs.value)?.let{ctl.select(it.clip.id)}
+                                    }
+                                    ToolButton(Icons.Filled.MusicNote,"Audio"){shelf="Audio"}
+                                    ToolButton(Icons.Filled.TextFields,"Text"){ctl.addText()}
+                                    ToolButton(Icons.Filled.Layers,"Overlay"){shelf="Overlay"}
+                                    ToolButton(Icons.Filled.ClosedCaption,"Captions"){ctl.captionSheet=true}
+                                    ToolButton(Icons.Filled.Movie,"Video FX"){ctl.library=LibraryKind.VIDEO_FX}
+                                    ToolButton(Icons.Filled.MergeType,"Compound"){ctl.startCompound()}
+                                    if(clipboard!=null) ToolButton(Icons.Filled.ContentPaste,"Paste"){ctl.paste()}
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
-                Row(Modifier.fillMaxWidth().background(Panel).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { ctl.select(null) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Back", modifier = Modifier.size(30.dp))
+                Row(Modifier.fillMaxWidth().background(Panel).padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
+                    IconButton(onClick={ctl.select(null)}) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,"Back",modifier=Modifier.size(30.dp))
                     }
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                        if (selected.track == Track.MAIN) {
-                            // working tools first
-                            ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
-                            if(selected.kind==MediaKind.VIDEO) ToolButton(Icons.Filled.Movie,"Split Scenes"){ctl.splitScenes()}
-                            ToolButton(Icons.Filled.SwapHoriz, "Transition") { ctl.openTool("Transition") }
-                            if (selected.isCompound) {
-                                ToolButton(Icons.Filled.CallSplit, "Uncompound") { ctl.uncompoundSelected() }
-                            } else {
-                                ToolButton(Icons.Filled.AutoFixHigh, "AutoCut") { ctl.autoCut() }
-                            }
-                            if (selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver, "Voice enhance") { ctl.openVoice() }
-                            ToolButton(Icons.Filled.KeyboardVoice, "Isolate voice", on = ctl.isolateOn) { ctl.toggleIsolateVoice() }
-                            ToolButton(Icons.Filled.ContentCopy, "Copy") { ctl.copySelected() }
-                            if (clipboard != null) ToolButton(Icons.Filled.ContentPaste, "Paste") { ctl.paste() }
-                            ToolButton(Icons.Filled.FileCopy, "Duplicate") { ctl.duplicateSelected() }
-                            ToolButton(Icons.Filled.MergeType, "Compound") { ctl.startCompound() }
-                            ToolButton(Icons.Filled.Delete, "Delete") { ctl.deleteSelected() }
-                            ToolButton(Icons.AutoMirrored.Filled.ArrowBack, "Move left") { ctl.moveSelectedMain(-1) }
-                            ToolButton(Icons.AutoMirrored.Filled.ArrowForward, "Move right") { ctl.moveSelectedMain(1) }
-                            ToolButton(Icons.Filled.MusicNote, "BG MUSIC") { ctl.library = LibraryKind.MUSIC }
-                            ToolButton(Icons.Filled.Movie, "Video FX") { ctl.library = LibraryKind.VIDEO_FX }
-                            ToolButton(Icons.Filled.GraphicEq, "Sound FX") { ctl.library = LibraryKind.SOUND_FX }
-                            ToolButton(Icons.Filled.Layers, "Overlay") { importOverlay() }
-                    ToolButton(Icons.Filled.Folder, "Overlay Folder") { ctl.library = LibraryKind.OVERLAYS }
-                    ToolButton(Icons.Filled.Search, "Image Search") { ctl.player.pause(); ctl.imageSearch = true }
-                            ToolButton(Icons.Filled.AutoAwesome, "Effects") { ctl.comingSoon("Effects") }
-                            ToolButton(Icons.Filled.Tune, "Adjust") { ctl.comingSoon("Adjust") }
-                            ToolButton(Icons.Filled.PhotoFilter, "Filters") { ctl.comingSoon("Filters") }
-                            ToolButton(Icons.Filled.Crop, "Crop") { ctl.openTool("Crop") }
-                            ToolButton(Icons.Filled.Flip, "Mirror") { ctl.mirrorSelected() }
-                            ToolButton(Icons.Filled.Person, "Cutout") { ctl.comingSoon("Cutout") }
-                            ToolButton(Icons.Filled.Vignette, "Mask") { ctl.comingSoon("Mask") }
-                            ToolButton(Icons.Filled.Opacity, "Opacity") { ctl.comingSoon("Opacity") }
-                            ToolButton(Icons.Filled.SwapHoriz, "Replace") { ctl.comingSoon("Replace") }
-                            ToolButton(Icons.Filled.Wallpaper, "Green screen") { ctl.player.pause(); ctl.message="Choose a foreground image or video"; greenPicker() }
-                        } else if (selected.track == Track.OVERLAY) {
-                            if (!selected.isCompound) {
-                                if(selected.kind==MediaKind.VIDEO && selected.isAudible)
-                                    ToolButton(Icons.Filled.GraphicEq,"Auto Ducking",on=selected.audio.duckMain){ctl.toggleDucking()}
-                                val removed=ctl.previewVisual(selected).matte.isNotEmpty()
-                                ToolButton(Icons.Filled.Person,if(removed)"Restore BG" else "Remove BG",on=removed){ctl.removeOverlayBg()}
-                            }
-                            ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
-                            if(selected.kind==MediaKind.VIDEO) ToolButton(Icons.Filled.Movie,"Split Scenes"){ctl.splitScenes()}
-                            if (selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver, "Voice enhance") { ctl.openVoice() }
-                            if (selected.isCompound) ToolButton(Icons.Filled.CallSplit, "Uncompound") { ctl.uncompoundSelected() }
-                            ToolButton(Icons.Filled.ContentCopy, "Copy") { ctl.copySelected() }
-                            if (clipboard != null) ToolButton(Icons.Filled.ContentPaste, "Paste") { ctl.paste() }
-                            ToolButton(Icons.Filled.FileCopy, "Duplicate") { ctl.duplicateSelected() }
-                            ToolButton(Icons.Filled.MergeType, "Compound") { ctl.startCompound() }
-                            ToolButton(Icons.Filled.Delete, "Delete") { ctl.deleteSelected() }
+                    val main=selected.track==Track.MAIN
+                    val overlay=selected.track==Track.OVERLAY
+                    val scroll=key(selected.id){rememberScrollState()}
+                    Row(Modifier.weight(1f).horizontalScroll(scroll)){
+                        if(selected.kind==MediaKind.TEXT){
+                            ToolButton(Icons.Filled.Edit,"Edit"){ctl.editingTextId=selected.id}
+                            ToolButton(Icons.Filled.Palette,"Style"){ctl.textStyleSheet=true}
+                        }
+                        ToolButton(Icons.Filled.ContentCut,"Split"){ctl.split()}
+                        if(selected.kind==MediaKind.VIDEO) ToolButton(Icons.Filled.Movie,"Split Scenes"){ctl.splitScenes()}
+                        if(overlay && selected.isAudible && selected.kind==MediaKind.VIDEO)
+                            ToolButton(Icons.Filled.GraphicEq,"Auto Ducking",on=selected.audio.duckMain){ctl.toggleDucking()}
+                        if(overlay && !selected.isCompound){
+                            val removed=ctl.previewVisual(selected).matte.isNotEmpty()
+                            ToolButton(Icons.Filled.Person,if(removed)"Restore BG" else "Remove BG",on=removed){ctl.removeOverlayBg()}
+                        }
+                        if(main) ToolButton(Icons.Filled.SwapHoriz,"Transition"){ctl.openTool("Transition")}
+                        if(selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver,"Voice enhance"){ctl.openVoice()}
+                        ToolButton(Icons.Filled.Delete,"Delete"){ctl.deleteSelected()}
+                        if(selected.isCompound) ToolButton(Icons.Filled.CallSplit,"Uncompound"){ctl.uncompoundSelected()}
+                        ToolButton(Icons.Filled.MergeType,"Compound"){ctl.startCompound()}
+                        ToolButton(Icons.Filled.ContentCopy,"Copy"){ctl.copySelected()}
+                        if(clipboard!=null) ToolButton(Icons.Filled.ContentPaste,"Paste"){ctl.paste()}
+                        ToolButton(Icons.Filled.FileCopy,"Duplicate"){ctl.duplicateSelected()}
+                        if(main || overlay){
                             ToolButton(Icons.Filled.Crop,"Crop"){ctl.openTool("Crop")}
-                            ToolButton(Icons.Filled.Wallpaper,"Green screen"){ctl.openTool("Green screen")}
-                            ToolButton(Icons.Filled.Opacity, "Opacity") { ctl.comingSoon("Opacity") }
-                            ToolButton(Icons.Filled.SwapHoriz, "Replace") { ctl.comingSoon("Replace") }
-                            ToolButton(Icons.Filled.Vignette, "Mask") { ctl.comingSoon("Mask") }
-                            ToolButton(Icons.Filled.PhotoFilter, "Filters") { ctl.comingSoon("Filters") }
-                            ToolButton(Icons.Filled.Tune, "Adjust") { ctl.comingSoon("Adjust") }
-                            ToolButton(Icons.Filled.Flip, "Mirror") { ctl.mirrorSelected() }
-                        } else if (selected.track == Track.TEXT) {
-                            if (selected.kind == MediaKind.TEXT) {
-                                ToolButton(Icons.Filled.Edit, "Edit") { ctl.editingTextId = selected.id }
-                                ToolButton(Icons.Filled.Palette, "Style") { ctl.textStyleSheet = true }
-                            } else if (selected.isCompound) {
-                                ToolButton(Icons.Filled.CallSplit, "Uncompound") { ctl.uncompoundSelected() }
+                            ToolButton(Icons.Filled.Flip,"Mirror"){ctl.mirrorSelected()}
+                            ToolButton(Icons.Filled.Wallpaper,"Green screen"){
+                                if(main){ctl.player.pause();greenPicker()}else ctl.openTool("Green screen")
                             }
-                            ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
-                            ToolButton(Icons.Filled.ContentCopy, "Copy") { ctl.copySelected() }
-                            if (clipboard != null) ToolButton(Icons.Filled.ContentPaste, "Paste") { ctl.paste() }
-                            ToolButton(Icons.Filled.FileCopy, "Duplicate") { ctl.duplicateSelected() }
-                            ToolButton(Icons.Filled.MergeType, "Compound") { ctl.startCompound() }
-                            ToolButton(Icons.Filled.Delete, "Delete") { ctl.deleteSelected() }
-                            if (selected.name == com.videoeditor.core.Captions.AUTO_NAME) {
-                                ToolButton(Icons.Filled.ClosedCaption, "Captions") { ctl.captionSheet = true }
-                                ToolButton(Icons.Filled.DeleteSweep, "Remove all") { ctl.removeAutoCaptions() }
-                            }
-                        } else {
-                            ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
-                            if (selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver, "Voice enhance") { ctl.openVoice() }
-                            if (selected.isCompound) ToolButton(Icons.Filled.CallSplit, "Uncompound") { ctl.uncompoundSelected() }
-                            ToolButton(Icons.Filled.ContentCopy, "Copy") { ctl.copySelected() }
-                            if (clipboard != null) ToolButton(Icons.Filled.ContentPaste, "Paste") { ctl.paste() }
-                            ToolButton(Icons.Filled.FileCopy, "Duplicate") { ctl.duplicateSelected() }
-                            ToolButton(Icons.Filled.MergeType, "Compound") { ctl.startCompound() }
-                            ToolButton(Icons.Filled.Delete, "Delete") { ctl.deleteSelected() }
+                        }
+                        if(main){
+                            if(!selected.isCompound) ToolButton(Icons.Filled.AutoFixHigh,"AutoCut"){ctl.autoCut()}
+                            ToolButton(Icons.Filled.KeyboardVoice,"Isolate voice",on=ctl.isolateOn){ctl.toggleIsolateVoice()}
+                            ToolButton(Icons.AutoMirrored.Filled.ArrowBack,"Move left"){ctl.moveSelectedMain(-1)}
+                            ToolButton(Icons.AutoMirrored.Filled.ArrowForward,"Move right"){ctl.moveSelectedMain(1)}
+                        }
+                        if(selected.name==com.videoeditor.core.Captions.AUTO_NAME){
+                            ToolButton(Icons.Filled.ClosedCaption,"Captions"){ctl.captionSheet=true}
+                            ToolButton(Icons.Filled.DeleteSweep,"Remove all"){ctl.removeAutoCaptions()}
                         }
                     }
                 }
@@ -555,11 +530,11 @@ private fun FormatMenu(ctl: EditorController) {
                 .clip(RoundedCornerShape(8.dp))
                 .background(Panel)
                 .clickable { open = true }
-                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 5.dp, end = 1.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(ctl.format.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change video format")
+            Text(ctl.format.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change video format",modifier=Modifier.size(16.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (option in CanvasFormat.values()) {
@@ -667,8 +642,8 @@ private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
 @Composable
 private fun ToolButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.width(if(label=="Auto Ducking" || label=="Split Scenes") 88.dp else 72.dp).clip(RoundedCornerShape(8.dp))
-            .background(if (on) Accent.copy(alpha = 0.22f) else Color.Transparent)
+        Modifier.width(when { label.length>10 -> 88.dp; label.length>7 -> 72.dp; else -> 60.dp }).clip(RoundedCornerShape(8.dp))
+            .background(if (on) Accent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp)
             .semantics { if (on) stateDescription = "On" },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -677,7 +652,7 @@ private fun ToolButton(icon: ImageVector, label: String, on: Boolean = false, on
         Spacer(Modifier.height(2.dp))
         // long labels ("Uncompound", "Green screen") get a slightly smaller font so they fit
         val size = when {
-            label.length > 11 -> 9.sp
+            label.length > 11 -> 10.sp
             label.length > 9 -> 10.sp
             else -> 11.sp
         }
@@ -702,7 +677,7 @@ private fun LivePreview(ctl:EditorController){
 private fun PlayheadTime(ctl:EditorController){
     val clock=ctl.player.positionMs.collectAsState()
     val label by remember(clock){androidx.compose.runtime.derivedStateOf{formatTime(clock.value)}}
-    Text(label,fontSize=14.sp,fontWeight=FontWeight.Medium)
+    Text(label,fontSize=12.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium,maxLines=1)
 }
 
 @Composable
@@ -758,7 +733,7 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
         val liveFrame by LiveFrames.frame.collectAsState()
 
         // Not clipped itself, so the selection border may reach outside the frame.
-        Box(Modifier.size(canvasW, canvasH)) {
+        Box(Modifier.size(canvasW, canvasH).testTag("videoFrame")) {
             Box(Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
                 Box(Modifier.matchParentSize().graphicsLayer {
                     scaleX=pose.scale;scaleY=pose.scale
@@ -949,10 +924,16 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
     val v=ctl.previewVisual(clip)
     val w = canvasW * clip.scale * clip.stretchX * v.width
     val h = canvasW * clip.scale / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * v.height
-    // Gestures are read before the rotation is applied, so drags follow the finger on screen.
+    // Keep the texture within the canvas constraints. Scale the render AND its
+    // pointer nodes together, otherwise large overlays lose their right/bottom hit area.
+    val factor = maxOf(1f, w / canvasW, h / canvasH)
+    val baseW = w / factor
+    val baseH = h / factor
+    val latestFactor by rememberUpdatedState(factor)
     var modifier = Modifier
-        .offset(x = canvasW * clip.posX - w / 2, y = canvasH * clip.posY - h / 2)
-        .size(w, h)
+        .offset(x = canvasW * clip.posX - baseW / 2, y = canvasH * clip.posY - baseH / 2)
+        .size(baseW, baseH)
+        .graphicsLayer { scaleX=factor; scaleY=factor; rotationZ=clip.rotation }
         .testTag("overlay_${clip.id}")
         .pointerInput(clip.id) {
             detectTapGestures(
@@ -966,6 +947,7 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
         val drag = remember(clip.id) { OverlayDrag() }
         modifier = modifier
             .onGestureEnd(clip.id) {
+                if (drag.active) ctl.endGesture()
                 drag.active = false
                 drag.guides = 0
                 ctl.alignGuides = 0
@@ -981,8 +963,11 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
                         drag.y = c.posY
                     }
                     // the unsnapped position follows the finger, so the overlay can leave a guide again
-                    drag.x += pan.x / canvasWPx
-                    drag.y += pan.y / canvasHPx
+                    val radians = Math.toRadians(c.rotation.toDouble())
+                    val cos = kotlin.math.cos(radians).toFloat()
+                    val sin = kotlin.math.sin(radians).toFloat()
+                    drag.x += (pan.x*cos-pan.y*sin)*latestFactor / canvasWPx
+                    drag.y += (pan.x*sin+pan.y*cos)*latestFactor / canvasHPx
                     val scale = c.scale * zoom
                     val turn = c.rotation + rotation
                     val wPx = canvasWPx * scale * c.stretchX * ctl.previewVisual(c).width
@@ -996,7 +981,6 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
                 }
             }
     }
-    modifier = modifier.rotate(clip.rotation)
     if (clip.selected || picked) modifier = modifier.border(2.dp, GuideYellow)
     Box(modifier.subjectMask(ctl,clip,v)) {
         if(v.key!=0) KeyPreview(ctl,clip,v)
