@@ -112,6 +112,21 @@ internal fun readDimensions(context:Context, uri:Uri):Pair<Int,Int> {
     }finally{ r.release() }
 }
 
+/** Most hardware encoders take landscape buffers, even for portrait output. */
+internal fun videoEncoderFor(w:Int,h:Int):String? {
+    val encoders=android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+        .codecInfos.filter { it.isEncoder }
+    return listOf(MimeTypes.VIDEO_H264,MimeTypes.VIDEO_H265).firstOrNull { mime ->
+        encoders.any { info ->
+            info.supportedTypes.any { it.equals(mime,true) } && runCatching {
+                val caps=info.getCapabilitiesForType(mime)
+                caps.colorFormats.contains(android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface) &&
+                    caps.videoCapabilities?.isSizeSupported(maxOf(w,h),minOf(w,h))==true
+            }.getOrDefault(false)
+        }
+    }
+}
+
 // An explicit preset always takes priority over the lossless isolated-audio shortcut.
 class Exporter(private val context: Context, private val preset:ExportSize?=null) {
 
@@ -137,6 +152,10 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
         })) {
             return@withContext exportIsolatedVideo(main.single(), onProgress)
         }
+        val videoMime=if(preset==ExportSize.QHD || preset==ExportSize.UHD){
+            withContext(Dispatchers.IO){videoEncoderFor(canvasW,canvasH)}
+                ?: error("No encoder supports ${canvasW}×${canvasH}. Select a lower resolution.")
+        }else MimeTypes.VIDEO_H264
         // pictures / videos first, captions and texts on top of everything
         val overlays: List<TextureOverlay> = timeline.track(Track.OVERLAY).sortedBy { it.layer }
             .map { TimedOverlay(context, it, canvasW, canvasH) } +
@@ -147,7 +166,7 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
         val imageExecutor = Executors.newSingleThreadExecutor()
         val transformer = Transformer.Builder(context)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .setVideoMimeType(MimeTypes.VIDEO_H264).apply {
+            .setVideoMimeType(videoMime).apply {
             // isolated voices: the picture of the file with the voice file as its sound
             if (timeline.clips.any { voiceOf(it) != null }) setAssetLoaderFactory(voiceAssetLoader(imageExecutor))
         }.build()

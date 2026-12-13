@@ -58,7 +58,7 @@ object Exports {
 
 class ExportService:Service(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
-    private val manager by lazy { getSystemService(NotificationManager::class.java) }
+    private val manager by lazy { requireNotNull(getSystemService(NotificationManager::class.java)) }
     private var activeId=0L
     private var lock:PowerManager.WakeLock?=null
     private val channel="nock_exports"
@@ -102,7 +102,7 @@ class ExportService:Service(){
                 else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             startForeground(331,notice(id,"Preparing ${req.size.label}…",null),type)
             manager.cancel(332)
-            lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"NockNock:Export")
+            lock=requireNotNull(getSystemService(PowerManager::class.java)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"NockNock:Export")
             lock?.acquire(6*60*60*1000L)
         }catch(e:Exception){
             finish(id,"Cannot start background export. Please retry.",null)

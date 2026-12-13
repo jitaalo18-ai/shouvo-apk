@@ -33,7 +33,7 @@ class BackgroundExportTest {
         Shots.take("qualityMenu")
         rule.onNodeWithTag("size_FHD").performClick()
         rule.onNodeWithText("Export").performClick()
-        rule.waitUntil(15000){ctx.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id==331 }}
+        rule.waitUntil(15000){requireNotNull(ctx.getSystemService(NotificationManager::class.java)).activeNotifications.any { it.id==331 }}
         val scenario=rule.activityRule.scenario
         scenario.moveToState(Lifecycle.State.CREATED)
         assertEquals(Lifecycle.State.CREATED,scenario.state)
@@ -57,7 +57,7 @@ class BackgroundExportTest {
             ctl.export()
             assertFalse(Exports.start(app,ctl.projectId,ctl.timeline,1f,ExportSize.QHD))
         }
-        rule.waitUntil(15000){ctx.getSystemService(NotificationManager::class.java).activeNotifications.any{it.id==331}}
+        rule.waitUntil(15000){requireNotNull(ctx.getSystemService(NotificationManager::class.java)).activeNotifications.any{it.id==331}}
         rule.runOnIdle{ctl.cancelExport()}
         rule.waitUntil(15000){Exports.status.value?.running==false && !ctl.exporting}
         assertNull(Exports.status.value?.output)
@@ -69,10 +69,17 @@ class BackgroundExportTest {
         for((q,expected) in listOf(ExportSize.HD to (1280 to 720),ExportSize.QHD to (2560 to 1440),ExportSize.UHD to (3840 to 2160))){
             assertEquals(expected,canvasSize(16f/9f,q))
             assertEquals(expected.second to expected.first,canvasSize(9f/16f,q))
-            val out=runBlocking {withTimeout(180000){Exporter(ctx,q).export(Timeline(listOf(c)),16f/9f){}}}
+            val mime=videoEncoderFor(expected.first,expected.second)
+            val out=try{
+                runBlocking {withTimeout(180000){Exporter(ctx,q).export(Timeline(listOf(c)),16f/9f){}}}
+            }catch(e:IllegalStateException){
+                if(q==ExportSize.HD || mime!=null || e.message?.startsWith("No encoder supports")!=true)throw e
+                Report.note("Export ${q.label}: no compatible hardware/software encoder, unsupported-size error verified (no file)")
+                continue
+            }
             try{
                 val actual=readDimensions(ctx,out)
-                Report.note("Export ${q.label}: $actual")
+                Report.note("Export ${q.label}: $actual ($mime)")
                 assertEquals(expected,actual)
             }finally{ctx.contentResolver.delete(out,null,null)}
         }
