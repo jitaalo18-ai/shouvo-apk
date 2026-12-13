@@ -71,21 +71,25 @@ enum class CanvasFormat(val label: String, val ratio: Float?) {
     PORTRAIT("4:5", 4f / 5f),
 }
 
-/** Output frame size for a project: short side 1080, long side at most 1920, even numbers. */
-fun canvasSize(aspect: Float): Pair<Int, Int> {
+enum class ExportSize(val label:String, val shortSide:Int, val longSide:Int) {
+    HD("720p",720,1280), FHD("1080p",1080,1920), QHD("2K",1440,2560), UHD("4K",2160,3840)
+}
+
+/** Preserve aspect, orientation and encoder-compatible even pixel dimensions. */
+fun canvasSize(aspect: Float, size:ExportSize=ExportSize.FHD): Pair<Int, Int> {
     val a = if (aspect.isFinite() && aspect > 0f) aspect else 16f / 9f
     var w: Float
     var h: Float
     if (a >= 1f) {
-        h = 1080f
+        h = size.shortSide.toFloat()
         w = h * a
     } else {
-        w = 1080f
+        w = size.shortSide.toFloat()
         h = w / a
     }
     val long = maxOf(w, h)
-    if (long > 1920f) {
-        val k = 1920f / long
+    if (long > size.longSide) {
+        val k = size.longSide / long
         w *= k
         h *= k
     }
@@ -97,14 +101,26 @@ fun canvasSize(aspect: Float): Pair<Int, Int> {
  * Media Rendering Engine: renders the timeline to an MP4 with Media3 Transformer and saves it to
  * Movies/VideoEditor. Sources are only read; the edit decisions are applied while rendering.
  */
-class Exporter(private val context: Context) {
+internal fun readDimensions(context:Context, uri:Uri):Pair<Int,Int> {
+    val r=MediaMetadataRetriever()
+    try {
+        r.setDataSource(context,uri)
+        fun meta(key:Int)=r.extractMetadata(key)?.toIntOrNull() ?: 0
+        val w=meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+        val h=meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+        return if(meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)%180!=0) h to w else w to h
+    }finally{ r.release() }
+}
+
+// An explicit preset always takes priority over the lossless isolated-audio shortcut.
+class Exporter(private val context: Context, private val preset:ExportSize?=null) {
 
     suspend fun export(project: Timeline, aspect: Float, onProgress: (Float) -> Unit): Uri = withContext(Dispatchers.Main) {
         // compound clips are rendered as the pieces inside them, placed through their framing
         val timeline = Compound.flatten(project, aspect)
         val main = timeline.main
         require(main.isNotEmpty()) { "Nothing to export" }
-        val (canvasW, canvasH) = canvasSize(aspect)
+        val (canvasW, canvasH) = canvasSize(aspect,preset ?: ExportSize.FHD)
         // noise reduction needs each file's noise learned once (usually done already in the editor)
         for (uri in timeline.clips.filter { it.isAudible && it.audio.denoise > 0f }.map { it.sourceUri }.distinct()) {
             VoiceProcessing.ensure(context, uri)
@@ -116,7 +132,9 @@ class Exporter(private val context: Context) {
                 "Voice isolation failed. Turn it off and on again, or free storage and restart the app. Export stopped to protect your audio."
             }
         }
-        if (ExportPolicy.canCopyVideo(timeline, aspect)) {
+        if (ExportPolicy.canCopyVideo(timeline, aspect) && (preset==null || withContext(Dispatchers.IO) {
+            readDimensions(context,Uri.parse(main.single().sourceUri)) == (canvasW to canvasH)
+        })) {
             return@withContext exportIsolatedVideo(main.single(), onProgress)
         }
         // pictures / videos first, captions and texts on top of everything
@@ -164,7 +182,15 @@ class Exporter(private val context: Context) {
             }
             progressJob.cancel()
             onProgress(1f)
-            withContext(Dispatchers.IO) { saveToMovies(outFile) }
+            withContext(Dispatchers.IO) {
+                if(preset!=null){
+                    val actual=readDimensions(context,Uri.fromFile(outFile))
+                    check(actual==(canvasW to canvasH)){
+                        "Encoder returned ${actual.first}×${actual.second} instead of ${canvasW}×${canvasH}. Try a lower resolution."
+                    }
+                }
+                saveToMovies(outFile)
+            }
         } finally {
             progressJob.cancel()
             transformer.cancel()
@@ -378,7 +404,8 @@ class Exporter(private val context: Context) {
             }
             values.clear()
             values.put(MediaStore.Video.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+            kotlin.coroutines.coroutineContext.ensureActive()
+            check(resolver.update(uri, values, null, null)>0){"Gallery save failed."}
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e

@@ -170,6 +170,9 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val notifyPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){
+        ctl.export()
+    }
     val exportView = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(ctl.exporting) {
         val was = exportView.keepScreenOn
@@ -238,10 +241,16 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                 IconButton(onClick = { ctl.player.pause(); ctl.imageSearch = true }) {
                     Icon(Icons.Filled.Search, contentDescription = "Search")
                 }
-                Text("FHD", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Spacer(Modifier.width(10.dp))
+                ResolutionMenu(ctl)
                 Button(
-                    onClick = { ctl.export() },
+                    onClick = {
+                        val permission=android.Manifest.permission.POST_NOTIFICATIONS
+                        val prefs=app.getSharedPreferences("export_permissions",0)
+                        if(android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("asked",false)){
+                            prefs.edit().putBoolean("asked",true).apply()
+                            notifyPermission.launch(permission)
+                        }else ctl.export()
+                    },
                     enabled = ctl.loaded && ctl.busy == null,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
@@ -497,6 +506,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                     }
                     if(ctl.removingBg)TextButton(onClick={ctl.cancelCutout()}){Text("Cancel")}
                     if (ctl.exporting) {
+                        Text("You can switch apps. Export continues in the background.",fontSize=13.sp,textAlign=TextAlign.Center)
                         TextButton(onClick = { ctl.cancelExport() }, modifier = Modifier.testTag("exportCancel")) { Text("Cancel export") }
                     }
                     if (ctl.captionsRunning) {
@@ -510,6 +520,27 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
 }
 
 /** Drop-down to switch the video format: original shape, 16:9, 9:16 or 1:1. */
+@Composable
+private fun ResolutionMenu(ctl:EditorController){
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.testTag("exportSize").clip(RoundedCornerShape(8.dp)).background(Panel)
+            .clickable(enabled=ctl.busy==null){open=true}.padding(horizontal=6.dp,vertical=10.dp),
+            verticalAlignment=Alignment.CenterVertically){
+            Text(ctl.resolution.label,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+            Icon(Icons.Filled.ArrowDropDown,contentDescription="Export resolution",modifier=Modifier.size(16.dp))
+        }
+        DropdownMenu(expanded=open,onDismissRequest={open=false},containerColor=Panel){
+            for(q in com.videoeditor.app.media.ExportSize.values().reversed()){
+                val (w,h)=ctl.outputPixels(q)
+                DropdownMenuItem(modifier=Modifier.testTag("size_${q.name}"),text={
+                    Text("${q.label}   •   $w × $h",color=if(q==ctl.resolution)Accent else Color.White)
+                },onClick={ctl.chooseResolution(q);open=false})
+            }
+        }
+    }
+}
+
 @Composable
 private fun FormatMenu(ctl: EditorController) {
     var open by remember { mutableStateOf(false) }

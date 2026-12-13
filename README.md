@@ -1,4 +1,7 @@
-# Nock Nock (Android video editor) - v0.32 source
+# Nock Nock (Android video editor) - v0.33 source
+
+Use the resolution control beside Export to pick 720p, 1080p, 2K (1440p) or 4K (2160p). The preset is remembered per project. The exporter checks the output dimensions before saving. Large sizes require a compatible encoder. Export runs in a foreground service after switching apps. Allow notifications for progress and Cancel. Force-stop, process death and device reboot do not resume the job.
+
 
 Select an image or video overlay, then Remove BG. Restore BG brings back the original; Undo and Redo work as for other edits. Computed masks stay in private app storage. The first pass processes the whole source for later trims. Video masks are sampled every 80 ms. Fast motion and fine edges may require a green screen for a clean key.
 
