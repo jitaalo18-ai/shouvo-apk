@@ -1,5 +1,6 @@
 package com.videoeditor.app.media
 
+import com.videoeditor.core.DuckPlan
 import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -55,20 +56,21 @@ class VoiceFxProcessor(
     private val fx: AudioFx,
     private val durationUs: Long,
     private val profile: NoiseProfile? = null,
+    private val duck: DuckPlan = DuckPlan.NONE,
 ) : BaseAudioProcessor() {
     private var engine: VoiceFx? = null
     private var frames = 0L
     private var floats = FloatArray(0)
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
-        if (!fx.needsProcessing || !Pcm.supported(inputAudioFormat.encoding)) return AudioFormat.NOT_SET
+        if ((!fx.needsProcessing && duck === DuckPlan.NONE) || !Pcm.supported(inputAudioFormat.encoding)) return AudioFormat.NOT_SET
         return inputAudioFormat
     }
 
     override fun onFlush() {
         val f = inputAudioFormat
         engine = if (f == AudioFormat.NOT_SET) null else VoiceFx(f.sampleRate, f.channelCount, compensate = true).apply {
-            plan = listOf(FxSegment("clip", Long.MIN_VALUE / 4, Long.MAX_VALUE / 4, fx, 0, durationUs, profile))
+            plan = listOf(FxSegment("clip", Long.MIN_VALUE / 4, Long.MAX_VALUE / 4, fx, 0, durationUs, profile, duck))
         }
         frames = 0
     }
@@ -121,7 +123,7 @@ class FxState(
     var plan: List<FxSegment> = emptyList()
         set(value) {
             field = value
-            active = value.any { it.fx.needsProcessing }
+            active = value.any { it.active }
         }
 
     @Volatile

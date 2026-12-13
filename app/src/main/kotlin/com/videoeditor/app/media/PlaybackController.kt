@@ -1,5 +1,6 @@
 package com.videoeditor.app.media
 
+import com.videoeditor.core.DuckPlan
 import android.content.Context
 import android.os.SystemClock
 import android.view.TextureView
@@ -285,10 +286,11 @@ class PlaybackController(private val context: Context, private val scope: Corout
         mainFx.map.items = mainClips.map {
             PlayMap.Item(it.id, it.timelineStartMs * 1000, it.sourceStartMs * 1000, it.durationMs * 1000, it.isAudible)
         }
+        val windows = DuckPlan.windows(auxClips)
         mainFx.plan = mainClips.filter { it.isAudible }.map {
             FxSegment(
                 it.id, it.timelineStartMs * 1000, it.timelineEndMs * 1000, fx[it.id] ?: AudioFx.NONE,
-                profile = VoiceProcessing.profile(it.sourceUri),
+                profile = VoiceProcessing.profile(it.sourceUri), duck = DuckPlan.forClip(it, windows),
             )
         }
         for (c in auxClips) {

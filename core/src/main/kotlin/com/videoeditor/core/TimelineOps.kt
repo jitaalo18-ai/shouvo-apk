@@ -50,6 +50,24 @@ object TimelineOps {
         return if(v.transition=="None") this else copy(style=v.copy(transition="None").encode())
     }
 
+    /** Split once in source time, retaining the original id, layer and outer edges. */
+    fun splitScenes(t: Timeline, id: String, cuts: List<Long>, newId: () -> String): EditResult {
+        val c = t.byId(id) ?: return EditResult(t,false,"Clip not found")
+        if (c.kind != MediaKind.VIDEO) return EditResult(t,false,"Select a video")
+        val bounds = mutableListOf(c.sourceStartMs)
+        for (ms in cuts.sorted()) if (ms >= bounds.last()+MIN_SPLIT_MS && ms <= c.sourceEndMs-MIN_SPLIT_MS) bounds.add(ms)
+        if (bounds.size == 1) return EditResult(t,false,"No scene changes found")
+        bounds.add(c.sourceEndMs)
+        val pieces = bounds.zipWithNext().mapIndexed { i,(a,b) ->
+            val last = b == c.sourceEndMs
+            (if (last) c else c.withoutJoin()).copy(
+                id = if(i==0) id else newId(), selected = i==0 && c.selected,
+                sourceStartMs=a, sourceEndMs=b, timelineStartMs=c.timelineStartMs+a-c.sourceStartMs,
+                audio=c.audio.copy(fadeInMs=if(i==0)c.audio.fadeInMs else 0L, fadeOutMs=if(last)c.audio.fadeOutMs else 0L))
+        }
+        return EditResult(Timeline(t.clips.flatMap { if(it.id==id) pieces else listOf(it) }),true)
+    }
+
     fun split(t: Timeline, clipId: String, timelineMs: Long, newId: () -> String): EditResult {
         val clip = t.byId(clipId) ?: return EditResult(t, false, "Clip not found")
         if (timelineMs < clip.timelineStartMs + MIN_SPLIT_MS ||

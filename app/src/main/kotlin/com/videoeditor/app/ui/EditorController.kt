@@ -240,6 +240,44 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     // ---- Step 3: Split -------------------------------------------------------------------
 
+    fun toggleDucking() {
+        val c=timeline.selected ?: return
+        if(busy!=null || c.track!=Track.OVERLAY || !c.isAudible || c.kind!=MediaKind.VIDEO)return
+        val on=!c.audio.duckMain
+        commitEdit(VoiceEdits.change(timeline,setOf(c.id)){it.copy(duckMain=on)})
+        message=if(on)"Auto ducking on • Main audio at 20% during overlay" else "Auto ducking off"
+    }
+
+    var scanningScenes by mutableStateOf(false)
+        private set
+    private var scanJob:Job?=null
+    fun cancelScan(){scanJob?.cancel()}
+    fun splitScenes(){
+        val snapshot=timeline
+        val clip=snapshot.selected ?: return
+        if(busy!=null || clip.kind!=MediaKind.VIDEO)return
+        player.pause()
+        scanningScenes=true
+        busy=Busy("Detecting scenes…",0f)
+        scanJob=scope.launch {
+            try {
+                val cuts=com.videoeditor.app.media.SceneScan.scan(app,clip){ fraction ->
+                    withContext(Dispatchers.Main){busy=Busy("Detecting scenes…",fraction)}
+                }
+                if(snapshot!=timeline)return@launch
+                val result=TimelineOps.splitScenes(snapshot,clip.id,cuts,::newClipId)
+                if(result.changed) {
+                    commitEdit(result.timeline)
+                    message="Split into ${result.timeline.clips.size-snapshot.clips.size+1} scenes • Undo to restore"
+                } else message=result.reason
+            } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+            catch(e:Exception) {
+                android.util.Log.e("SceneScan","Analysis failed",e)
+                message="Could not analyse this video. Try a different format or split manually."
+            } finally {scanningScenes=false;busy=null;scanJob=null}
+        }
+    }
+
     fun split() {
         val clip = timeline.selected ?: return
         val result = TimelineOps.split(timeline, clip.id, position, ::newClipId)

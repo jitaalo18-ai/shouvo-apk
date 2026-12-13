@@ -27,9 +27,10 @@ data class AudioFx(
      * else by a neural network (DeepFilterNet3), worked out once per file.
      */
     val isolate: Boolean = false,
+    val duckMain: Boolean = false,
 ) {
     val isDefault: Boolean
-        get() = volume == 1f && denoise == 0f && enhance == 0f && fadeInMs == 0L && fadeOutMs == 0L && !isolate
+        get() = volume == 1f && denoise == 0f && enhance == 0f && fadeInMs == 0L && fadeOutMs == 0L && !isolate && !duckMain
 
     /** Volume, fades, noise or voice settings that the player's sound processing has to do. */
     val needsProcessing: Boolean
@@ -39,7 +40,7 @@ data class AudioFx(
     val hasEnhancement: Boolean get() = denoise > 0f || enhance > 0f || isolate
 
     /** Compact text form for the database ("" = defaults). */
-    fun encode(): String = if (isDefault) "" else "$volume,$denoise,$enhance,$fadeInMs,$fadeOutMs,${if (isolate) 1 else 0}"
+    fun encode(): String = if (isDefault) "" else "$volume,$denoise,$enhance,$fadeInMs,$fadeOutMs,${if (isolate) 1 else 0}" + if (duckMain) ",1" else ""
 
     companion object {
         val NONE = AudioFx()
@@ -58,6 +59,7 @@ data class AudioFx(
                     fadeInMs = p[3].toLong().coerceAtLeast(0),
                     fadeOutMs = p[4].toLong().coerceAtLeast(0),
                     isolate = p.getOrNull(5) == "1",
+                    duckMain = p.getOrNull(6) == "1",
                 )
             } catch (e: RuntimeException) {
                 NONE
@@ -84,7 +86,10 @@ data class FxSegment(
      * no noise reduction (the sound is still being processed).
      */
     val profile: NoiseProfile? = null,
-)
+    val duck: DuckPlan = DuckPlan.NONE,
+) {
+    val active get() = fx.needsProcessing || duck !== DuckPlan.NONE
+}
 
 /**
  * The Voice enhance sound processing in plain Kotlin, shared by the preview and the export and
@@ -111,7 +116,7 @@ class VoiceFx(val sampleRate: Int, val channels: Int, private val compensate: Bo
     var plan: List<FxSegment> = emptyList()
 
     /** True when nothing in [plan] changes the sound (the processor can be skipped). */
-    val isNeutral: Boolean get() = plan.none { it.fx.needsProcessing }
+    val isNeutral: Boolean get() = plan.none { it.active }
 
     // ---- positions: markers (input frame index -> position in µs) ----
     private var inputFrames = 0L
@@ -333,7 +338,7 @@ class VoiceFx(val sampleRate: Int, val channels: Int, private val compensate: Bo
             outputFrames++
             val seg = segmentAt(pos) ?: continue
             val fx = seg.fx
-            if (!fx.needsProcessing) continue
+            if (!seg.active) continue
             val at = f * channels
             if (fx.enhance > 0f) {
                 if (fx.enhance != eqAmount) setEq(fx.enhance)
@@ -357,7 +362,7 @@ class VoiceFx(val sampleRate: Int, val channels: Int, private val compensate: Bo
                 compCount = (compCount + 1) and 15
                 for (c in 0 until channels) block[at + c] *= compGain
             }
-            var g = fx.volume
+            var g = fx.volume * seg.duck.gain(pos - seg.clipStartUs)
             if (fx.fadeInMs > 0) {
                 val t = (pos - seg.clipStartUs) / (fx.fadeInMs * 1000f)
                 if (t < 1f) g *= t.coerceIn(0f, 1f)

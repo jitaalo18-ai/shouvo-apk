@@ -359,6 +359,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                         if (selected.track == Track.MAIN) {
                             // working tools first
                             ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
+                            if(selected.kind==MediaKind.VIDEO) ToolButton(Icons.Filled.Movie,"Split Scenes"){ctl.splitScenes()}
                             ToolButton(Icons.Filled.SwapHoriz, "Transition") { ctl.openTool("Transition") }
                             if (selected.isCompound) {
                                 ToolButton(Icons.Filled.CallSplit, "Uncompound") { ctl.uncompoundSelected() }
@@ -392,10 +393,13 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.Wallpaper, "Green screen") { ctl.player.pause(); ctl.message="Choose a foreground image or video"; greenPicker() }
                         } else if (selected.track == Track.OVERLAY) {
                             if (!selected.isCompound) {
+                                if(selected.kind==MediaKind.VIDEO && selected.isAudible)
+                                    ToolButton(Icons.Filled.GraphicEq,"Auto Ducking",on=selected.audio.duckMain){ctl.toggleDucking()}
                                 val removed=ctl.previewVisual(selected).matte.isNotEmpty()
                                 ToolButton(Icons.Filled.Person,if(removed)"Restore BG" else "Remove BG",on=removed){ctl.removeOverlayBg()}
                             }
                             ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
+                            if(selected.kind==MediaKind.VIDEO) ToolButton(Icons.Filled.Movie,"Split Scenes"){ctl.splitScenes()}
                             if (selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver, "Voice enhance") { ctl.openVoice() }
                             if (selected.isCompound) ToolButton(Icons.Filled.CallSplit, "Uncompound") { ctl.uncompoundSelected() }
                             ToolButton(Icons.Filled.ContentCopy, "Copy") { ctl.copySelected() }
@@ -504,6 +508,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                     } else {
                         CircularProgressIndicator()
                     }
+                    if(ctl.scanningScenes)TextButton(onClick={ctl.cancelScan()}){Text("Cancel")}
                     if(ctl.removingBg)TextButton(onClick={ctl.cancelCutout()}){Text("Cancel")}
                     if (ctl.exporting) {
                         Text("You can switch apps. Export continues in the background.",fontSize=13.sp,textAlign=TextAlign.Center)
@@ -662,7 +667,7 @@ private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
 @Composable
 private fun ToolButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.width(72.dp).clip(RoundedCornerShape(8.dp))
+        Modifier.width(if(label=="Auto Ducking" || label=="Split Scenes") 88.dp else 72.dp).clip(RoundedCornerShape(8.dp))
             .background(if (on) Accent.copy(alpha = 0.22f) else Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp)
             .semantics { if (on) stateDescription = "On" },

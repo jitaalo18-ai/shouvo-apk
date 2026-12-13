@@ -1,5 +1,6 @@
 package com.videoeditor.app.media
 
+import com.videoeditor.core.DuckPlan
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -283,6 +284,7 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
         val durationMs = timeline.durationMs
         val noAudio = emptyList<AudioProcessor>()
 
+        val windows = DuckPlan.windows(timeline.clips)
         val mainSequence = EditedMediaItemSequence.Builder()
         for (c in main) {
             val fit: Effect = Presentation.createForWidthAndHeight(canvasW, canvasH, Presentation.LAYOUT_SCALE_TO_FIT)
@@ -307,7 +309,7 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
                 videoEffects.add(MatrixTransformation { matrix })
             }
             val item = EditedMediaItem.Builder(mediaItem(c, c.sourceStartMs, c.sourceEndMs))
-                .setEffects(Effects(voice(c), videoEffects))
+                .setEffects(Effects(voice(c,DuckPlan.forClip(c,windows)), videoEffects))
             if (c.kind == MediaKind.IMAGE) {
                 item.setDurationUs(c.durationMs * 1000).setFrameRate(30)
             }
@@ -361,9 +363,9 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
     }
 
     /** The clip's Voice enhance settings as an audio processor (none when they change nothing). */
-    private fun voice(c: Clip): List<AudioProcessor> =
-        if (!c.audio.needsProcessing || !c.isAudible) emptyList()
-        else listOf(VoiceFxProcessor(c.audio, c.durationMs * 1000, VoiceProcessing.profile(c.sourceUri)))
+    private fun voice(c: Clip, duck: DuckPlan = DuckPlan.NONE): List<AudioProcessor> =
+        if ((!c.audio.needsProcessing && duck === DuckPlan.NONE) || !c.isAudible) emptyList()
+        else listOf(VoiceFxProcessor(c.audio, c.durationMs * 1000, VoiceProcessing.profile(c.sourceUri), duck))
 
     private fun voiceOf(c: Clip): String? =
         if (c.audio.isolate && c.isAudible) VoiceProcessing.isolatedVoice(c.sourceUri)?.absolutePath else null
