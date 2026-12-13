@@ -107,7 +107,10 @@ fun LibraryDialog(
     var favourites by rememberSaveable { mutableStateOf(false) }
     val videoLibrary = kind == LibraryKind.VIDEO_FX || kind == LibraryKind.TRENDING
     val showFavourites = videoLibrary && favourites
-    val items by remember(kind, showFavourites) { if (showFavourites) app.library.observeVideoFavourites() else app.library.observe(kind) }.collectAsState(initial = emptyList())
+    val items = androidx.compose.runtime.key(kind, showFavourites) {
+        val stream = remember { if (showFavourites) app.library.observeVideoFavourites() else app.library.observe(kind) }
+        stream.collectAsState(initial = emptyList()).value
+    }
     var renaming by remember { mutableStateOf<LibraryItemEntity?>(null) }
     var removing by remember { mutableStateOf<RemoveCheck?>(null) }
     var previewImage by remember { mutableStateOf<LibraryItemEntity?>(null) }
@@ -159,8 +162,21 @@ fun LibraryDialog(
         Surface(Modifier.fillMaxSize(), color = Bg) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if(kind == LibraryKind.TRENDING) "Video FX" else kind.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(if(kind == LibraryKind.TRENDING) "Video FX" else if(kind == LibraryKind.MUSIC || kind == LibraryKind.SOUND_FX) "Add audio" else kind.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+                }
+                if (kind == LibraryKind.MUSIC || kind == LibraryKind.SOUND_FX) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (tab in listOf(LibraryKind.MUSIC, LibraryKind.SOUND_FX)) {
+                            FilterChip(selected = kind == tab, onClick = {
+                                previewPlayer.stop()
+                                playingId = null
+                                notice = null
+                                onKindChange(tab)
+                            }, label = { Text(if (tab == LibraryKind.MUSIC) "BG Music" else "Sound FX") },
+                                modifier = Modifier.testTag("libraryTab_${tab.name}"))
+                        }
+                    }
                 }
                 if (kind == LibraryKind.VIDEO_FX || kind == LibraryKind.TRENDING) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

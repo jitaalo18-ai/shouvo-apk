@@ -74,7 +74,23 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     var busy by mutableStateOf<Busy?>(null)
         private set
     var message by mutableStateOf<String?>(null)
-    var library by mutableStateOf<LibraryKind?>(null)
+    private var audioAnchor: Long? = null
+    private var lastAudio = LibraryKind.MUSIC
+    private var currentLibrary by mutableStateOf<LibraryKind?>(null)
+    var library: LibraryKind?
+        get() = currentLibrary
+        set(value) {
+            if (value == LibraryKind.MUSIC || value == LibraryKind.SOUND_FX) lastAudio = value
+            else audioAnchor = null
+            currentLibrary = value
+        }
+
+    fun openTimelineAudio() {
+        if (busy != null || !loaded) return
+        player.pause()
+        audioAnchor = position
+        library = lastAudio
+    }
     var imageSearch by mutableStateOf(false)
 
     private val saveLock = Mutex()
@@ -383,7 +399,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             }
             LibraryKind.SOUND_FX, LibraryKind.MUSIC -> {
                 val track = if (kind == LibraryKind.SOUND_FX) Track.SFX else Track.MUSIC
-                val clip = clipFrom(info, track, timelineStartMs = position, libraryItemId = item.id)
+                val clip = clipFrom(info, track, timelineStartMs = audioAnchor ?: position, libraryItemId = item.id)
                 commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
             }
         }

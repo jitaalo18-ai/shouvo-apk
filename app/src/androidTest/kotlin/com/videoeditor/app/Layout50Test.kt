@@ -22,11 +22,11 @@ class Layout50Test {
             id
         }
         rule.waitUntil(30000){rule.onAllNodes(hasText("Edited",substring=true)).fetchSemanticsNodes().isNotEmpty()}
-        rule.onNodeWithText("0.50").assertIsDisplayed()
+        rule.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
         Shots.take("home50")
         rule.onAllNodes(hasText("Edited",substring=true))[0].performClick()
         rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
-        rule.onNodeWithText("Nock Nock 0.50").assertIsDisplayed()
+        rule.onNodeWithText("Nock Nock ${BuildConfig.VERSION_NAME}").assertIsDisplayed()
         return EditorController.current!! to overlay
     }
 

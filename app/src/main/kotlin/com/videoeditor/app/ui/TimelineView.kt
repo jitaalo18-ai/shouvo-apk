@@ -97,7 +97,7 @@ private val LANE_GAP = 2.dp
 private val HANDLE_WIDTH = 18.dp
 private val WaveColor = Color(0xFFB42DA8)
 private val SnapColor = Color(0xFFFFD60A)
-private val ADD_AUDIO_HEIGHT = 20.dp
+private val ADD_AUDIO_HEIGHT = 32.dp
 private val WaveBackground = Color(0xFF510D50)
 
 private fun laneHeight(clips: List<Clip>, height: Dp): Dp {
@@ -108,7 +108,7 @@ private fun laneHeight(clips: List<Clip>, height: Dp): Dp {
 
 /** Keep the preview large for simple projects; scroll vertically when many tracks overlap. */
 fun timelineHeight(timeline: Timeline): Dp = (RULER_HEIGHT + 28.dp + MAIN_HEIGHT +
-    (if (timeline.track(Track.MUSIC).isEmpty()) ADD_AUDIO_HEIGHT + LANE_GAP else 0.dp) +
+    ADD_AUDIO_HEIGHT + LANE_GAP +
     laneHeight(timeline.track(Track.OVERLAY), VISUAL_LANE) +
     laneHeight(timeline.track(Track.SFX), AUDIO_LANE) +
     laneHeight(timeline.track(Track.MUSIC), AUDIO_LANE) +
@@ -234,7 +234,6 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
         Row(
             Modifier
                 .fillMaxHeight()
-                .verticalScroll(verticalScroll)
                 .horizontalScroll(scroll)
                 .pointerInput(Unit) { detectTapGestures { ctl.select(null) } },
         ) {
@@ -245,42 +244,29 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
                     verticalArrangement = Arrangement.spacedBy(LANE_GAP),
                 ) {
                     Ruler(contentEndMs, pxPerMs, visible)
-                    // Audio above the visual stack, then overlay filmstrips and the main clip.
-                    val music = timeline.track(Track.MUSIC)
-                    if (music.isEmpty()) {
-                        // "+ Add audio" stays next to the playhead, like in the reference app
-                        Box(Modifier.fillMaxWidth().height(ADD_AUDIO_HEIGHT)) {
-                            Row(
-                                Modifier
-                                    .offset { IntOffset(scroll.value + with(density) { 8.dp.roundToPx() }, 0) }
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { ctl.library = com.videoeditor.app.data.LibraryKind.MUSIC }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    .testTag("addAudio"),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(14.dp))
-                                Text(" Add audio", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                    FreeTrack(ctl, music, MusicColor, pxPerMs, AUDIO_LANE, visible, snapMs)
-                    FreeTrack(ctl, timeline.track(Track.SFX), SfxColor, pxPerMs, AUDIO_LANE, visible, snapMs)
-                    FreeTrack(ctl, timeline.track(Track.TEXT), CaptionColor, pxPerMs, AUDIO_LANE, visible, snapMs)
-                    FreeTrack(ctl, timeline.track(Track.OVERLAY), OverlayColor, pxPerMs, VISUAL_LANE, visible, snapMs)
-                    // main video track
-                    Row(Modifier.height(MAIN_HEIGHT)) {
-                        val pick = ctl.multiPick
-                        val range = ctl.pickRange
-                        timeline.main.forEachIndexed { index, clip ->
-                            key(clip.id) {
-                                val mark = when {
-                                    pick == null -> PickMark.NONE
-                                    clip.id in pick -> PickMark.TICKED
-                                    range != null && index in range -> PickMark.INCLUDED
-                                    else -> PickMark.OFF
+                    // Reserve a fixed row, independent of zoom, track count and content length.
+                    Spacer(Modifier.height(ADD_AUDIO_HEIGHT))
+                    Column(Modifier.fillMaxWidth().verticalScroll(verticalScroll),
+                        verticalArrangement = Arrangement.spacedBy(LANE_GAP)) {
+                        val music = timeline.track(Track.MUSIC)
+                        FreeTrack(ctl, music, MusicColor, pxPerMs, AUDIO_LANE, visible, snapMs)
+                        FreeTrack(ctl, timeline.track(Track.SFX), SfxColor, pxPerMs, AUDIO_LANE, visible, snapMs)
+                        FreeTrack(ctl, timeline.track(Track.TEXT), CaptionColor, pxPerMs, AUDIO_LANE, visible, snapMs)
+                        FreeTrack(ctl, timeline.track(Track.OVERLAY), OverlayColor, pxPerMs, VISUAL_LANE, visible, snapMs)
+                        // main video track
+                        Row(Modifier.height(MAIN_HEIGHT)) {
+                            val pick = ctl.multiPick
+                            val range = ctl.pickRange
+                            timeline.main.forEachIndexed { index, clip ->
+                                key(clip.id) {
+                                    val mark = when {
+                                        pick == null -> PickMark.NONE
+                                        clip.id in pick -> PickMark.TICKED
+                                        range != null && index in range -> PickMark.INCLUDED
+                                        else -> PickMark.OFF
+                                    }
+                                    MainClipView(ctl, clip, pxPerMs, visible, snapMs, mark, Modifier.testTag("mainClip_$index"))
                                 }
-                                MainClipView(ctl, clip, pxPerMs, visible, snapMs, mark, Modifier.testTag("mainClip_$index"))
                             }
                         }
                     }
@@ -296,15 +282,32 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
             Spacer(Modifier.width(half))
         }
 
+        // Viewport sibling: the target stays beside the playhead even at the very end.
+        Row(
+            Modifier.offset(x = half + 8.dp, y = 8.dp + RULER_HEIGHT + LANE_GAP)
+                .height(ADD_AUDIO_HEIGHT)
+                .clip(RoundedCornerShape(7.dp))
+                .background(Accent.copy(alpha = 0.12f))
+                .testTag("addAudio")
+                .clickable { ctl.openTimelineAudio() }
+                .padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+            Text("Add audio", modifier = Modifier.padding(start = 4.dp), fontSize = 12.sp,
+                lineHeight = 15.sp, color = Accent, fontWeight = FontWeight.SemiBold)
+        }
+
         // playhead
         Box(Modifier.align(Alignment.Center).padding(vertical = 4.dp).width(2.dp)
             .fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Color.White))
 
         // Pin the import button to the main filmstrip, including during vertical scrolling.
         val mainTop = 8.dp + RULER_HEIGHT + LANE_GAP +
-            (if (timeline.track(Track.MUSIC).isEmpty()) ADD_AUDIO_HEIGHT + LANE_GAP else 0.dp) +
+            ADD_AUDIO_HEIGHT + LANE_GAP +
             laneHeight(timeline.track(Track.MUSIC), AUDIO_LANE) +
             laneHeight(timeline.track(Track.SFX), AUDIO_LANE) +
+            laneHeight(timeline.track(Track.TEXT), AUDIO_LANE) +
             laneHeight(timeline.track(Track.OVERLAY), VISUAL_LANE)
         val addY = with(density) { mainTop.toPx() + THUMB_HEIGHT.toPx() / 2 - 22.dp.toPx() } - verticalScroll.value
         // add more videos / images to the end of the main track
