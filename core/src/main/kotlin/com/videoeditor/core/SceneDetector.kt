@@ -26,7 +26,7 @@ class SceneDetector {
                 cuts.add(pending)
                 last = pending
             }
-            pending = if (!flash && ms-last >= 180 && score >= maxOf(17f,baseline*2.8f)) ms else -1L
+            pending = if (!flash && ms-last >= TimelineOps.MIN_SPLIT_MS && score >= maxOf(17f,baseline*2.8f)) ms else -1L
             if (pending < 0 && !flash) baseline = baseline*0.84f + score*0.16f
         }
         older = prev

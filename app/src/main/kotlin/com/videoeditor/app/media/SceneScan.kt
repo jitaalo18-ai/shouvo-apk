@@ -48,6 +48,7 @@ object SceneScan {
             decoder.start()
             var eos=false
             var last=-1
+            var seen=false
             var active=SystemClock.elapsedRealtime()
             val info=MediaCodec.BufferInfo()
             while(true) {
@@ -73,13 +74,14 @@ object SceneScan {
                 try {
                     if(info.size>0 && ms in c.sourceStartMs until c.sourceEndMs) {
                         requireNotNull(decoder.getOutputImage(output)).use { detector.frame(ms,sample(it)) }
+                        seen=true
                     }
                 } finally { decoder.releaseOutputBuffer(output,false) }
                 if(ms>=c.sourceEndMs || info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                 val percent=((ms-c.sourceStartMs)*100/c.durationMs).toInt()
                 if(percent>last) { last=percent; progress(percent/100f) }
             }
-            check(last>=0)
+            check(seen)
             detector.cuts.toList()
         } finally {
             runCatching { codec?.release() }
