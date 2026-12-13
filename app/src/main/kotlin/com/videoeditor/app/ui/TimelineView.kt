@@ -97,7 +97,8 @@ private val LANE_GAP = 2.dp
 private val HANDLE_WIDTH = 18.dp
 private val WaveColor = Color(0xFFB42DA8)
 private val SnapColor = Color(0xFFFFD60A)
-private val ADD_AUDIO_HEIGHT = 32.dp
+private val ADD_BUTTON_HEIGHT = 32.dp
+private val ADD_BAR_HEIGHT = ADD_BUTTON_HEIGHT * 2 + LANE_GAP
 private val WaveBackground = Color(0xFF510D50)
 
 private fun laneHeight(clips: List<Clip>, height: Dp): Dp {
@@ -108,11 +109,11 @@ private fun laneHeight(clips: List<Clip>, height: Dp): Dp {
 
 /** Keep the preview large for simple projects; scroll vertically when many tracks overlap. */
 fun timelineHeight(timeline: Timeline): Dp = (RULER_HEIGHT + 28.dp + MAIN_HEIGHT +
-    ADD_AUDIO_HEIGHT + LANE_GAP +
+    ADD_BAR_HEIGHT + LANE_GAP +
     laneHeight(timeline.track(Track.OVERLAY), VISUAL_LANE) +
     laneHeight(timeline.track(Track.SFX), AUDIO_LANE) +
     laneHeight(timeline.track(Track.MUSIC), AUDIO_LANE) +
-    laneHeight(timeline.track(Track.TEXT), AUDIO_LANE)).coerceIn(164.dp, 248.dp)
+    laneHeight(timeline.track(Track.TEXT), AUDIO_LANE)).coerceIn(164.dp, 248.dp + ADD_BUTTON_HEIGHT + LANE_GAP)
 
 /** The part of the timeline content (in pixels from its start) that is on or near the screen. */
 private class Visible(val left: Float, val right: Float)
@@ -244,8 +245,8 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
                     verticalArrangement = Arrangement.spacedBy(LANE_GAP),
                 ) {
                     Ruler(contentEndMs, pxPerMs, visible)
-                    // Reserve a fixed row, independent of zoom, track count and content length.
-                    Spacer(Modifier.height(ADD_AUDIO_HEIGHT))
+                    // Reserve both shortcut rows, independent of zoom, track count and content length.
+                    Spacer(Modifier.height(ADD_BAR_HEIGHT))
                     Column(Modifier.fillMaxWidth().verticalScroll(verticalScroll),
                         verticalArrangement = Arrangement.spacedBy(LANE_GAP)) {
                         val music = timeline.track(Track.MUSIC)
@@ -282,20 +283,13 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
             Spacer(Modifier.width(half))
         }
 
-        // Viewport sibling: the target stays beside the playhead even at the very end.
-        Row(
-            Modifier.offset(x = half + 8.dp, y = 8.dp + RULER_HEIGHT + LANE_GAP)
-                .height(ADD_AUDIO_HEIGHT)
-                .clip(RoundedCornerShape(7.dp))
-                .background(Accent.copy(alpha = 0.12f))
-                .testTag("addAudio")
-                .clickable { ctl.openTimelineAudio() }
-                .padding(horizontal = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // Keep both shortcuts out of the scrollable content, even near the end of a clip.
+        Column(
+            Modifier.offset(x = half + 8.dp, y = 8.dp + RULER_HEIGHT + LANE_GAP),
+            verticalArrangement = Arrangement.spacedBy(LANE_GAP),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
-            Text("Add audio", modifier = Modifier.padding(start = 4.dp), fontSize = 12.sp,
-                lineHeight = 15.sp, color = Accent, fontWeight = FontWeight.SemiBold)
+            TimelineAddButton("Add video", "addVideo", ctl::openTimelineVideo)
+            TimelineAddButton("Add audio", "addAudio", ctl::openTimelineAudio)
         }
 
         // playhead
@@ -304,7 +298,7 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
 
         // Pin the import button to the main filmstrip, including during vertical scrolling.
         val mainTop = 8.dp + RULER_HEIGHT + LANE_GAP +
-            ADD_AUDIO_HEIGHT + LANE_GAP +
+            ADD_BAR_HEIGHT + LANE_GAP +
             laneHeight(timeline.track(Track.MUSIC), AUDIO_LANE) +
             laneHeight(timeline.track(Track.SFX), AUDIO_LANE) +
             laneHeight(timeline.track(Track.TEXT), AUDIO_LANE) +
@@ -324,6 +318,23 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
         ) {
             Icon(Icons.Filled.Add, contentDescription = "Add videos or images", tint = Color.Black)
         }
+    }
+}
+
+@Composable
+private fun TimelineAddButton(label: String, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.height(ADD_BUTTON_HEIGHT)
+            .clip(RoundedCornerShape(7.dp))
+            .background(Accent.copy(alpha = 0.12f))
+            .testTag(tag)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+        Text(label, modifier = Modifier.padding(start = 4.dp), fontSize = 12.sp,
+            lineHeight = 15.sp, color = Accent, fontWeight = FontWeight.SemiBold)
     }
 }
 
