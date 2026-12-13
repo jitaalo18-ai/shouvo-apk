@@ -42,8 +42,9 @@ object TextMotion {
         val a = t
         return when(name) {
             "FADE" -> TextPose(alpha=a)
-            "ZOOM_IN" -> TextPose(alpha=a, scale=if(exiting) 1f+(1f-e)*.7f else .3f+.7f*e)
-            "ZOOM_OUT" -> TextPose(alpha=a, scale=if(exiting) .3f+.7f*e else 1f+(1f-e)*.7f)
+            // Keep zoom readable even when the encoder composites a translucent texture.
+            "ZOOM_IN" -> TextPose(alpha=e, scale=if(exiting) 1f+(1f-e)*.7f else .3f+.7f*e)
+            "ZOOM_OUT" -> TextPose(alpha=e, scale=if(exiting) .3f+.7f*e else 1f+(1f-e)*.7f)
             "SLIDE_UP" -> TextPose(alpha=a,y=(if(exiting) -.15f else .15f)*(1-e))
             "SLIDE_DOWN" -> TextPose(alpha=a,y=(if(exiting) .15f else -.15f)*(1-e))
             "SLIDE_LEFT" -> TextPose(alpha=a,x=(if(exiting) -.2f else .2f)*(1-e))

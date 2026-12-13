@@ -460,10 +460,11 @@ private class TimedTextLayer(private val clips: List<Clip>, private val canvasW:
         if (active != last || poses != lastPoses) {
             output.eraseColor(android.graphics.Color.TRANSPARENT)
             val canvas = android.graphics.Canvas(output)
-            for ((clip, word) in active) {
+            for ((index, pair) in active.withIndex()) {
+                val (clip, word) = pair
                 val text = com.videoeditor.app.captions.CaptionRenderer.render(clip.text, clip.style, clip.scale, canvasW, canvasH, word)
                 canvas.save()
-                val pose = com.videoeditor.core.TextMotion.at(clip.style, ms - clip.timelineStartMs, clip.durationMs)
+                val pose = poses[index]
                 canvas.translate((clip.posX + pose.x) * canvasW, (clip.posY + pose.y) * canvasH)
                 canvas.rotate(clip.rotation + pose.rotation)
                 canvas.scale(pose.scale, pose.scale)

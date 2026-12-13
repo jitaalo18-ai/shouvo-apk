@@ -1,4 +1,6 @@
-# Nock Nock (Android video editor) - v0.26 source
+# Nock Nock (Android video editor) - v0.30 source
+
+V0.30 continues the V0.28 Favourites line. Text supports Bengali, 18 presets, six textures and independent entrance/exit animations. Zoom opacity follows the same easing as its scale. This branch uses the Favourites database; do not install over the separate split-screen database build.
 
 V0.28 adds stars to Video FX and Trending items, plus a Favourites tab showing both collections. Tap Favourite to star/unstar a clip. The same saved item appears in Favourites without copying its media file; removing its star keeps the original video. Preview, search, sort, insert, rename and delete continue to work. Stars persist after restarting. An additive database upgrade preserves existing projects and libraries.
 
