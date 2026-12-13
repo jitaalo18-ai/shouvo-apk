@@ -1,4 +1,9 @@
-# Nock Nock (Android video editor) - v0.31 source
+# Nock Nock (Android video editor) - v0.32 source
+
+Select an image or video overlay, then Remove BG. Restore BG brings back the original; Undo and Redo work as for other edits. Computed masks stay in private app storage. The first pass processes the whole source for later trims. Video masks are sampled every 80 ms. Fast motion and fine edges may require a green screen for a clean key.
+
+Build dependency: U²-NetP by Qin et al. (https://github.com/xuebinqin/U-2-Net), ONNX model from https://github.com/danielgatis/rembg/releases/tag/v0.0.0. Gradle fetches and checks the model at build time. ONNX Runtime Android performs local inference. No media upload or model download is needed on phone.
+
 
 Voice: deselect the clip, tap Voice, allow microphone access, then Record. Video plays muted. Stop and Use take to insert at the starting playhead and retain an audio copy in Sound FX.
 Crop and Mirror: select a main clip or overlay. Crop changes the visible source rectangle, not the project canvas. Mirror toggles horizontally.

@@ -423,7 +423,12 @@ private class TimedOverlay(
 
     private fun active(timeMs: Long) = timeMs >= clip.timelineStartMs && timeMs < clip.timelineEndMs
 
-    private fun fitted(src: Bitmap): Bitmap =
+    private var reader:MatteReader?=null
+    private fun fitted(src: Bitmap,ms:Long=0L): Bitmap =
+        if(visual.matte.isNotEmpty()){
+            val mask=reader ?: MatteReader(context,visual.matte).also { reader=it }
+            renderer.render(src,targetW,targetH,mask.at(ms))
+        } else
         if (visual.cropped || visual.mirror || visual.key!=0) renderer.render(src,targetW,targetH)
         else if (src.width == targetW && src.height == targetH) src
         else Bitmap.createScaledBitmap(src, targetW, targetH, true)
@@ -457,7 +462,7 @@ private class TimedOverlay(
             } catch (e: Exception) {
                 null
             }
-            if (grabbed != null) bitmap = fitted(grabbed)
+            if (grabbed != null) bitmap = fitted(grabbed,sourceMs)
         }
         return bitmap ?: placeholder().also { bitmap = it }
     }
@@ -472,6 +477,8 @@ private class TimedOverlay(
             // ignore
         }
         retriever = null
+        reader?.close()
+        reader=null
         super.release()
     }
 }

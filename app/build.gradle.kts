@@ -1,3 +1,5 @@
+import java.net.URL
+import java.security.MessageDigest
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -15,8 +17,8 @@ android {
         applicationId = "com.videoeditor.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.31"
+        versionCode = 32
+        versionName = "0.32"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // speech recognition (Auto Captions) is native code: phones (arm64) and the CI emulator (x86_64)
         ndk {
@@ -70,7 +72,28 @@ kotlin {
     }
 }
 
+// Package the verified model so no photo or video leaves the device.
+val cutoutAssets = layout.buildDirectory.dir("generated/cutout")
+val prepareCutout by tasks.registering {
+    val model = cutoutAssets.map { it.file("u2netp.onnx") }
+    outputs.file(model)
+    doLast {
+        val out = model.get().asFile
+        out.parentFile.mkdirs()
+        val data = URL("https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx").openConnection().apply {
+            connectTimeout=30000
+            readTimeout=90000
+        }.getInputStream().use { it.readBytes() }
+        val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        check(sha == "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8")
+        out.writeBytes(data)
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(cutoutAssets)
+tasks.named("preBuild").configure { dependsOn(prepareCutout) }
+
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation(project(":core"))
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

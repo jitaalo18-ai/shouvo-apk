@@ -358,6 +358,42 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     var draftId by mutableStateOf("")
     var allCuts by mutableStateOf(false)
 
+    private var cutJob:Job?=null
+    var removingBg by mutableStateOf(false)
+        private set
+    fun cancelCutout(){cutJob?.cancel()}
+    fun removeOverlayBg(){
+        val clip=timeline.selected ?: return
+        if(busy!=null || clip.track!=Track.OVERLAY || clip.isCompound)return
+        val v=com.videoeditor.core.Visual.parse(clip.style)
+        fun applyMask(id:String){
+            val updated=v.copy(matte=id)
+            commitEdit(Timeline(timeline.clips.map { if(it.id==clip.id) it.copy(style=updated.encode()) else it }))
+        }
+        if(v.matte.isNotEmpty()){applyMask("");return}
+        player.pause()
+        if(!clip.contains(position))player.seekTo(clip.timelineStartMs)
+        removingBg=true
+        busy=Busy("Finding subject…",0f)
+        cutJob=scope.launch {
+            try{
+                val id=com.videoeditor.app.media.SubjectMasks.build(app,clip){ fraction ->
+                    if(removingBg)busy=Busy("Removing background…",fraction)
+                }
+                applyMask(id)
+                message="Background removed. Tap Restore BG to bring it back."
+            }catch(e:kotlinx.coroutines.CancellationException){
+                message="Cancelled. Original kept."
+                throw e
+            }catch(e:Exception){
+                android.util.Log.e("RemoveBG","Cutout failed",e)
+                message=if(e is IllegalStateException)e.message else "Could not cut out this overlay. Check storage and try again."
+            }catch(e:OutOfMemoryError){
+                message="Not enough memory. Close other apps and try again."
+            }finally{removingBg=false;busy=null;cutJob=null}
+        }
+    }
+
     fun mirrorSelected(){
         val c=timeline.selected ?: return
         if(c.isCompound){message="Uncompound this clip first.";return}
@@ -1151,6 +1187,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     }
 
     fun release() {
+        cancelCutout()
         save()
         LiveFrames.clear()
         player.release()

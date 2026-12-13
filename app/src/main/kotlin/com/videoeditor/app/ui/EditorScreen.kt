@@ -177,7 +177,6 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
         onDispose { exportView.keepScreenOn = was }
     }
 
-    val position by ctl.player.positionMs.collectAsState()
     val playing by ctl.player.isPlaying.collectAsState()
 
     val libraryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -255,7 +254,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
 
             // video preview
             Box(Modifier.weight(1f).fillMaxWidth().background(Panel).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                if (ctl.loaded) PreviewCanvas(ctl, position)
+                if (ctl.loaded) LivePreview(ctl)
             }
 
             // transport row: play on the left, time in the middle, undo / redo on the right
@@ -273,7 +272,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                 FormatMenu(ctl)
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(formatTime(position), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    PlayheadTime(ctl)
                     Text(formatTime(ctl.timeline.durationMs), fontSize = 12.sp, color = Color.Gray)
                 }
                 Spacer(Modifier.weight(1f))
@@ -299,7 +298,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             // W x H panel: make the selected clip (or the one under the playhead) wider / taller
             if (showStretch) {
                 val target = ctl.timeline.selected?.takeIf { it.track == Track.MAIN || it.track == Track.OVERLAY }
-                    ?: TimelineOps.locate(ctl.timeline, position)?.clip
+                    ?: TimelineOps.locate(ctl.timeline, ctl.player.positionMs.collectAsState().value)?.clip
                 if (target != null) {
                     Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 4.dp)) {
                         StretchSlider("Width", target.stretchX) { ctl.stretch(target.id, it, target.stretchY) }
@@ -317,7 +316,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             }
 
             // timeline
-            TimelineView(ctl, position, Modifier.fillMaxWidth().height(timelineHeight(ctl.timeline)), onAddMedia = { importMain() })
+            TimelineView(ctl, Modifier.fillMaxWidth().height(remember(ctl.timeline){timelineHeight(ctl.timeline)}), onAddMedia = { importMain() })
 
             // toolbars
             val selected = ctl.timeline.selected
@@ -383,6 +382,10 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.SwapHoriz, "Replace") { ctl.comingSoon("Replace") }
                             ToolButton(Icons.Filled.Wallpaper, "Green screen") { ctl.player.pause(); ctl.message="Choose a foreground image or video"; greenPicker() }
                         } else if (selected.track == Track.OVERLAY) {
+                            if (!selected.isCompound) {
+                                val removed=ctl.previewVisual(selected).matte.isNotEmpty()
+                                ToolButton(Icons.Filled.Person,if(removed)"Restore BG" else "Remove BG",on=removed){ctl.removeOverlayBg()}
+                            }
                             ToolButton(Icons.Filled.ContentCut, "Split") { ctl.split() }
                             if (selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver, "Voice enhance") { ctl.openVoice() }
                             if (selected.isCompound) ToolButton(Icons.Filled.CallSplit, "Uncompound") { ctl.uncompoundSelected() }
@@ -399,7 +402,6 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.PhotoFilter, "Filters") { ctl.comingSoon("Filters") }
                             ToolButton(Icons.Filled.Tune, "Adjust") { ctl.comingSoon("Adjust") }
                             ToolButton(Icons.Filled.Flip, "Mirror") { ctl.mirrorSelected() }
-                            ToolButton(Icons.Filled.Person, "Cutout") { ctl.comingSoon("Cutout") }
                         } else if (selected.track == Track.TEXT) {
                             if (selected.kind == MediaKind.TEXT) {
                                 ToolButton(Icons.Filled.Edit, "Edit") { ctl.editingTextId = selected.id }
@@ -493,6 +495,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                     } else {
                         CircularProgressIndicator()
                     }
+                    if(ctl.removingBg)TextButton(onClick={ctl.cancelCutout()}){Text("Cancel")}
                     if (ctl.exporting) {
                         TextButton(onClick = { ctl.cancelExport() }, modifier = Modifier.testTag("exportCancel")) { Text("Cancel export") }
                     }
@@ -654,6 +657,18 @@ private fun ToolButton(icon: ImageVector, label: String, on: Boolean = false, on
  * Framing gestures on the main video: two fingers move, zoom and rotate it; one finger moves it
  * while the clip is selected; a tap selects / deselects it.
  */
+@Composable
+private fun LivePreview(ctl:EditorController){
+    PreviewCanvas(ctl,ctl.player.positionMs.collectAsState().value)
+}
+
+@Composable
+private fun PlayheadTime(ctl:EditorController){
+    val clock=ctl.player.positionMs.collectAsState()
+    val label by remember(clock){androidx.compose.runtime.derivedStateOf{formatTime(clock.value)}}
+    Text(label,fontSize=14.sp,fontWeight=FontWeight.Medium)
+}
+
 @Composable
 private fun PreviewCanvas(ctl: EditorController, position: Long) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
@@ -819,9 +834,10 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
                         },
                 )
 
-                val total = ctl.timeline.durationMs
+                val total = remember(ctl.timeline){ctl.timeline.durationMs}
+                val ordered = remember(ctl.flat){ctl.flat.track(Track.OVERLAY).sortedBy { it.layer }}
                 // overlays, including those inside compound clips (pieces of the flat timeline)
-                for (clip in ctl.flat.track(Track.OVERLAY).sortedBy { it.layer }) {
+                for (clip in ordered) {
                     key(clip.id) {
                         if (position >= clip.timelineStartMs && position < clip.timelineEndMs && position < total) {
                             OverlayView(ctl, clip, canvasW, canvasH, canvasWPx, canvasHPx)
@@ -946,7 +962,7 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
     }
     modifier = modifier.rotate(clip.rotation)
     if (clip.selected || picked) modifier = modifier.border(2.dp, GuideYellow)
-    Box(modifier) {
+    Box(modifier.subjectMask(ctl,clip,v)) {
         if(v.key!=0) KeyPreview(ctl,clip,v)
         else if (clip.kind == MediaKind.IMAGE) {
             Thumb(

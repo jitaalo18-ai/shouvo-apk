@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -126,7 +127,7 @@ private val CaptionColor = Color(0xFFF2C94C)
  * track with its audio waveform. [onAddMedia] is the "+" button at the right.
  */
 @Composable
-fun TimelineView(ctl: EditorController, position: Long, modifier: Modifier = Modifier, onAddMedia: () -> Unit) {
+fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedia: () -> Unit) {
     val density = LocalDensity.current
     val timeline = ctl.timeline
     val contentEndMs = maxOf(timeline.durationMs, timeline.clips.maxOfOrNull { it.timelineEndMs } ?: 0L, 1L)
@@ -174,10 +175,13 @@ fun TimelineView(ctl: EditorController, position: Long, modifier: Modifier = Mod
         if (pinching) scroll.stopScroll()
     }
     // maxValue changes after measurement: retry against the new extent when zooming in.
-    LaunchedEffect(position, pxPerMs, scrubbing, pinching, scroll.maxValue) {
-        if (!scrubbing) {
-            val anchor = if (pinching) zoomAnchorMs else position
-            scroll.scrollTo((anchor * pxPerMs).roundToInt())
+    LaunchedEffect(pxPerMs, scrubbing, pinching, scroll.maxValue,zoomAnchorMs) {
+        if(!scrubbing){
+            if(pinching)scroll.scrollTo((zoomAnchorMs*pxPerMs).roundToInt())
+            else ctl.player.positionMs.collect { ms ->
+                val px=(ms*pxPerMs).roundToInt()
+                if(!dragged.value && scroll.value!=px)scroll.scrollTo(px)
+            }
         }
     }
 
@@ -195,6 +199,7 @@ fun TimelineView(ctl: EditorController, position: Long, modifier: Modifier = Mod
                             claimed = true
                             zoomAnchorMs = ctl.player.positionMs.value
                             ctl.player.pause()
+                            ctl.player.endScrub()
                             scrubbing = false
                             pinching = true
                         }

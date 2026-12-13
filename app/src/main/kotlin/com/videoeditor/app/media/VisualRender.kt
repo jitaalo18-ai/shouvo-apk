@@ -50,13 +50,16 @@ class CutLayer(val motion:CutMotion,val w:Int,val h:Int):BitmapOverlay(){
 class OverlayRenderer(private val v:Visual) {
     private var pixels=IntArray(0)
     private var cached:Bitmap?=null
-    fun render(src:Bitmap,w:Int,h:Int):Bitmap {
+    fun render(src:Bitmap,w:Int,h:Int,mask:Bitmap?=null):Bitmap {
         val out=cached?.takeIf { it.width==w && it.height==h } ?: Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also { cached=it }
         out.eraseColor(Color.TRANSPARENT)
         val canvas=Canvas(out)
         if(v.mirror) canvas.scale(-1f,1f,w/2f,h/2f)
         val rect=RectF(-w*v.left/v.width,-h*v.top/v.height,w*(1-v.left)/v.width,h*(1-v.top)/v.height)
         canvas.drawBitmap(src,null,rect,Paint(Paint.FILTER_BITMAP_FLAG))
+        if(mask!=null)canvas.drawBitmap(mask,null,rect,Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        })
         if(v.key==0)return out
         if(pixels.size<w*h)pixels=IntArray(w*h)
         out.getPixels(pixels,0,w,0,0,w,h)

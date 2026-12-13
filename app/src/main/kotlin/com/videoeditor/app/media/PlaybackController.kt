@@ -341,7 +341,17 @@ class PlaybackController(private val context: Context, private val scope: Corout
     /** Only clips at the playhead own decoders. Paused future/past players retain codecs too. */
     private fun reconcileAux(position: Long) {
         var changed = false
-        val active = auxClips.filter { it.contains(position) && position < durationMs }
+        val end=durationMs
+        if(auxClips.isEmpty() && aux.isEmpty())return
+        val active = auxClips.filterTo(ArrayList()) { it.contains(position) && position < end }
+        // Prepare at most one upcoming video during normal play, never while scrubbing.
+        // Do not spend a second overlay decoder while another video is already running.
+        if(main.isPlaying && !scrubbing && active.none { it.kind==MediaKind.VIDEO }){
+            auxClips.asSequence().filter { it.kind==MediaKind.VIDEO && it.timelineStartMs>position &&
+                it.timelineStartMs<end && it.timelineStartMs-position<=350L }
+                .minByOrNull { it.timelineStartMs }?.let { active.add(it) }
+        }
+        if(aux.size==active.size && active.all { auxSource[it.id]==it.sourceUri })return
         val ids = active.map { it.id }.toSet()
         for (id in aux.keys.toList()) {
             val c = active.firstOrNull { it.id == id }
@@ -487,7 +497,8 @@ class PlaybackController(private val context: Context, private val scope: Corout
         }
         // A stalled main clock must never let an overlay run independently or loop at 300 ms.
         val advancing = main.isPlaying && now - lastClockAdvance < 500
-        if (playing && now - lastClockAdvance > 5_000 && !seekInFlight()) {
+        val watchdog=if(main.playbackState==Player.STATE_IDLE) 600L else 5000L
+        if (playing && now - lastClockAdvance > watchdog && !seekInFlight()) {
             aux.keys.toList().forEach { releaseAux(it) }
             if (stallAttempts++ < 2) {
                 stallRecoveries++
@@ -504,6 +515,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
             return
         }
         reconcileAux(pos)
+        if(aux.isEmpty())return
         val total = durationMs
         for (c in auxClips) {
             val p = aux[c.id] ?: continue
