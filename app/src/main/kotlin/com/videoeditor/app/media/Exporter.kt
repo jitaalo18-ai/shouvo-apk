@@ -43,6 +43,7 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.google.common.collect.ImmutableList
 import com.videoeditor.core.Clip
+import com.videoeditor.core.poseAt
 import com.videoeditor.core.Compound
 import com.videoeditor.core.MediaKind
 import com.videoeditor.core.Timeline
@@ -295,18 +296,19 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
                 1-(visual.top+visual.height)*2,1-visual.top*2))
             videoEffects.add(fit)
             // Zoom / position chosen in the preview: scale around the centre, then move.
-            val zoom = TimelineOps.mainZoom(c)
-            if (visual.mirror || zoom != 1f || c.posX != 0.5f || c.posY != 0.5f || c.rotation != 0f || c.stretchX != 1f || c.stretchY != 1f) {
-                // The matrix works in frame coordinates that run -1..1 on both axes (y up), so the
-                // rotation is done in an aspect-corrected space to avoid skewing the picture.
-                val frameAspect = canvasW.toFloat() / canvasH
-                val matrix = Matrix()
-                matrix.postScale(zoom * c.stretchX * (if(visual.mirror) -1f else 1f), zoom * c.stretchY)
-                matrix.postScale(frameAspect, 1f)
-                matrix.postRotate(-c.rotation)
-                matrix.postScale(1f / frameAspect, 1f)
-                matrix.postTranslate((c.posX - 0.5f) * 2f, -(c.posY - 0.5f) * 2f)
-                videoEffects.add(MatrixTransformation { matrix })
+            if (visual.frames.isNotEmpty() || visual.mirror || TimelineOps.mainZoom(c) != 1f || c.posX != 0.5f || c.posY != 0.5f || c.rotation != 0f || c.stretchX != 1f || c.stretchY != 1f) {
+                val aspect = canvasW.toFloat() / canvasH
+                videoEffects.add(MatrixTransformation { us ->
+                    val pose=c.poseAt(c.timelineStartMs+us/1000,visual.frames)
+                    val zoom=TimelineOps.mainZoom(pose)
+                    Matrix().apply {
+                        postScale(zoom*c.stretchX*(if(visual.mirror) -1f else 1f),zoom*c.stretchY)
+                        postScale(aspect,1f)
+                        postRotate(-pose.rotation)
+                        postScale(1f/aspect,1f)
+                        postTranslate((pose.posX-.5f)*2f,-(pose.posY-.5f)*2f)
+                    }
+                })
             }
             val item = EditedMediaItem.Builder(mediaItem(c, c.sourceStartMs, c.sourceEndMs))
                 .setEffects(Effects(voice(c,DuckPlan.forClip(c,windows)), videoEffects))
@@ -458,11 +460,14 @@ private class TimedOverlay(
     private val targetH=(displayH/sample).roundToInt().coerceAtLeast(2)
     private val decodeW=(targetW/visual.width).roundToInt().coerceAtMost(4096)
     private val decodeH=(targetH/visual.height).roundToInt().coerceAtMost(4096)
-    private val visible: OverlaySettings = OverlaySettings.Builder()
-        .setScale(displayW.toFloat()/targetW,displayH.toFloat()/targetH)
-        .setBackgroundFrameAnchor(clip.posX * 2f - 1f, 1f - clip.posY * 2f)
-        .setRotationDegrees(-clip.rotation)       // overlay settings rotate counter-clockwise
-        .build()
+    private fun settings(pose:Clip):OverlaySettings {
+        val ratio=pose.scale/clip.scale.coerceAtLeast(.001f)
+        return OverlaySettings.Builder()
+            .setScale(displayW.toFloat()/targetW*ratio,displayH.toFloat()/targetH*ratio)
+            .setBackgroundFrameAnchor(pose.posX*2f-1f,1f-pose.posY*2f)
+            .setRotationDegrees(-pose.rotation).build()
+    }
+    private val visible=settings(clip)
     private val hidden: OverlaySettings = OverlaySettings.Builder().setAlphaScale(0f).build()
     private val blank=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888)
     private var bitmap: Bitmap? = null
@@ -516,7 +521,8 @@ private class TimedOverlay(
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
-        if (active(presentationTimeUs / 1000)) visible else hidden
+        if (!active(presentationTimeUs / 1000)) hidden
+        else if(visual.frames.isEmpty()) visible else settings(clip.poseAt(presentationTimeUs/1000,visual.frames))
 
     override fun release() {
         try {

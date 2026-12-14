@@ -28,6 +28,7 @@ data class AudioFx(
      */
     val isolate: Boolean = false,
     val duckMain: Boolean = false,
+    val resumeVolume: Float = 1f,
 ) {
     val isDefault: Boolean
         get() = volume == 1f && denoise == 0f && enhance == 0f && fadeInMs == 0L && fadeOutMs == 0L && !isolate && !duckMain
@@ -40,7 +41,7 @@ data class AudioFx(
     val hasEnhancement: Boolean get() = denoise > 0f || enhance > 0f || isolate
 
     /** Compact text form for the database ("" = defaults). */
-    fun encode(): String = if (isDefault) "" else "$volume,$denoise,$enhance,$fadeInMs,$fadeOutMs,${if (isolate) 1 else 0}" + if (duckMain) ",1" else ""
+    fun encode(): String = if (isDefault) "" else "$volume,$denoise,$enhance,$fadeInMs,$fadeOutMs,${if (isolate) 1 else 0}" + when { volume == 0f -> ",${if (duckMain) 1 else 0},$resumeVolume"; duckMain -> ",1"; else -> "" }
 
     companion object {
         val NONE = AudioFx()
@@ -60,6 +61,7 @@ data class AudioFx(
                     fadeOutMs = p[4].toLong().coerceAtLeast(0),
                     isolate = p.getOrNull(5) == "1",
                     duckMain = p.getOrNull(6) == "1",
+                    resumeVolume = p.getOrNull(7)?.toFloatOrNull()?.takeIf { it > 0 && it <= MAX_VOLUME } ?: 1f,
                 )
             } catch (e: RuntimeException) {
                 NONE

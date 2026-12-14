@@ -6,12 +6,13 @@ import kotlin.math.*
 data class Visual(
     val width:Float=1f, val height:Float=1f, val x:Float=.5f, val y:Float=.5f,
     val mirror:Boolean=false, val key:Int=0, val strength:Float=.48f,
-    val feather:Float=.18f, val spill:Float=.8f, val transition:String="None", val ms:Int=600, val matte:String=""
+    val feather:Float=.18f, val spill:Float=.8f, val transition:String="None", val ms:Int=600, val matte:String="", val frames:List<PoseKey> = emptyList()
 ) {
     val left get()=(1-width)*x
     val top get()=(1-height)*y
     val cropped get()=width<1f || height<1f
-    fun encode()=if(this==Visual()) "" else "V1|$width|$height|$x|$y|$mirror|$key|$strength|$feather|$spill|$transition|$ms|$matte"
+    fun encode()=if(this==Visual()) "" else "V1|$width|$height|$x|$y|$mirror|$key|$strength|$feather|$spill|$transition|$ms|$matte" +
+        if(frames.isEmpty()) "" else "|" + frames.joinToString(";") { "${it.ms},${it.x},${it.y},${it.scale},${it.rotation}" }
     companion object {
         val names=listOf("None","Fade black","Flash","Zoom in","Zoom out","Punch","Shake","Spin left","Spin right","Slide left","Slide right","Slide up","Slide down","Whip left","Whip right","Shutter","Blinds","Iris","Glitch","Warm flash")
         fun parse(s:String):Visual {
@@ -20,7 +21,7 @@ data class Visual(
             fun num(i:Int,def:Float,min:Float=0f)=a.getOrNull(i)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(min,1f) ?: def
             return Visual(num(1,1f,.1f),num(2,1f,.1f),num(3,.5f),num(4,.5f),a.getOrNull(5)=="true",
                 a.getOrNull(6)?.toIntOrNull() ?: 0,num(7,.48f),num(8,.18f),num(9,.8f),
-                a.getOrNull(10)?.takeIf { it in names } ?: "None",a.getOrNull(11)?.toIntOrNull()?.coerceIn(100,2000) ?: 600, a.getOrNull(12)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: "")
+                a.getOrNull(10)?.takeIf { it in names } ?: "None",a.getOrNull(11)?.toIntOrNull()?.coerceIn(100,2000) ?: 600, a.getOrNull(12)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: "", PoseKey.decode(a.getOrNull(13)))
         }
     }
 }

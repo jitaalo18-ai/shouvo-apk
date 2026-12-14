@@ -548,6 +548,7 @@ private fun MainClipView(ctl: EditorController, clip: Clip, pxPerMs: Float, visi
             val current by rememberUpdatedState(clip)
             val scale by rememberUpdatedState(pxPerMs)
             val snap by rememberUpdatedState(snapMs)
+            PoseMarks(clip)
             Box(Modifier.matchParentSize().border(2.dp, Color.White, RoundedCornerShape(2.dp)))
             TrimHandle(
                 Modifier.align(Alignment.CenterStart).offset(x = -HANDLE_WIDTH)
@@ -785,6 +786,7 @@ private fun ChipView(
             )
         }
         if (clip.selected) {
+            PoseMarks(clip)
             TrimHandle(Modifier.align(Alignment.CenterStart).testTag("chipTrimStart"), onEnd = { ctl.endGesture() }) { start, movedPx ->
                 if (start) baseStart = current.timelineStartMs
                 else ctl.trimStart(current.id, baseStart + (movedPx / scale).toLong(), snap)
@@ -846,5 +848,21 @@ private fun TrimHandle(
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(3.dp).height(14.dp).background(Color.Black, RoundedCornerShape(2.dp)))
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.PoseMarks(c:Clip) {
+    val keys=remember(c.style){com.videoeditor.core.Visual.parse(c.style).frames}
+    if(keys.isEmpty()) return
+    Canvas(Modifier.matchParentSize()) {
+        val r=4.dp.toPx()
+        for(k in keys) if(k.ms in c.sourceStartMs until c.sourceEndMs) {
+            val x=size.width*(k.ms-c.sourceStartMs)/c.durationMs
+            val y=size.height/2
+            drawPath(androidx.compose.ui.graphics.Path().apply {
+                moveTo(x,y-r);lineTo(x+r,y);lineTo(x,y+r);lineTo(x-r,y);close()
+            },SnapColor)
+        }
     }
 }

@@ -18,12 +18,13 @@ object SubjectMasks {
     const val SIDE=320
     const val STEP=80L
     private const val N=SIDE*SIDE
+    private val neighbors=intArrayOf(-1,1,-SIDE,SIDE)
     fun file(ctx:Context,id:String)=File(ctx.filesDir,"mattes/$id.zip")
     suspend fun build(ctx:Context,c:Clip,progress:(Float)->Unit):String=withContext(Dispatchers.Default) {
         val photo=c.kind==MediaKind.IMAGE
         val uri=Uri.parse(c.sourceUri)
         val src=uri.path?.let { File(it) }
-        val fingerprint="u2p1|${c.sourceUri}|${src?.length()}|${src?.lastModified()}|${c.sourceDurationMs}"
+        val fingerprint="u2p2|${c.sourceUri}|${src?.length()}|${src?.lastModified()}|${c.sourceDurationMs}"
         val id=MessageDigest.getInstance("SHA-256").digest(fingerprint.toByteArray()).joinToString(""){"%02x".format(it)}
         val out=file(ctx,id)
         if(out.isFile && runCatching { ZipFile(out).use { it.size()>0 } }.getOrDefault(false))return@withContext id
@@ -77,7 +78,25 @@ object SubjectMasks {
                                 }
                                 var solid=0
                                 for(k in pred.indices){
-                                    val f=((pred[k]-.14f)/.72f).coerceIn(0f,1f)
+                                    // Smooth only uncertain edges, keeping boundaries across colour changes.
+                                    val raw=pred[k]
+                                    var value=raw
+                                    if(raw in 0.04f..0.96f && k>=SIDE && k<N-SIDE && k%SIDE in 1 until SIDE-1){
+                                        val rgb=pixels[k]
+                                        var sum=raw*4
+                                        var weight=4f
+                                        for(d in neighbors){
+                                            val q=pixels[k+d]
+                                            val delta=kotlin.math.abs(Color.red(rgb)-Color.red(q))+
+                                                kotlin.math.abs(Color.green(rgb)-Color.green(q))+
+                                                kotlin.math.abs(Color.blue(rgb)-Color.blue(q))
+                                            val w=1f/(1f+delta*.04f)
+                                            sum+=pred[k+d]*w
+                                            weight+=w
+                                        }
+                                        value=sum/weight
+                                    }
+                                    val f=((value-.12f)/.76f).coerceIn(0f,1f)
                                     val a=(f*f*(3-2*f)*255+.5f).toInt()
                                     if(a>127)solid++
                                     alpha[k]=a.toByte()

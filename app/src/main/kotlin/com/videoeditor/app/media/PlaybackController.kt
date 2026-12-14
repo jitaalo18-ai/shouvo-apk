@@ -67,6 +67,9 @@ class PlaybackController(private val context: Context, private val scope: Corout
     private val auxFx = HashMap<String, FxState>()
     /** The isolated voice file each overlay / sound player plays ("" = its own sound). */
     private val auxSource = HashMap<String, String>()
+    private class AuxWatch(var pos:Long, var since:Long, var attempts:Int=0)
+    private val watches=HashMap<String,AuxWatch>()
+    internal fun stopAuxForTest(id:String) { aux[id]?.stop() }
     private val auxSeekAt = HashMap<String, Long>()
     val playbackProblem = MutableStateFlow<String?>(null)
     private var lastClockPosition = -1L
@@ -102,6 +105,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
         auxVoice.clear()
         auxSource.clear()
         auxSeekAt.clear()
+        watches.clear()
         isPlaying.value = false
     }
 
@@ -329,6 +333,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
         auxVoice.remove(id)
         auxSource.remove(id)
         auxSeekAt.remove(id)
+        watches.remove(id)
         // A Compose surface may still be attached; keep it until onRelease disconnects it.
     }
 
@@ -368,6 +373,8 @@ class PlaybackController(private val context: Context, private val scope: Corout
                 .setLoadControl(previewLoadControl())
                 .setMediaSourceFactory(VoiceMediaSourceFactory(context))
                 .build()
+            if(c.kind==MediaKind.AUDIO) p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO,true).build()
             val item = auxItem(c)
             auxVoice[c.id] = item.second
             auxSource[c.id] = c.sourceUri
@@ -432,6 +439,15 @@ class PlaybackController(private val context: Context, private val scope: Corout
         seekInFlightSince = System.currentTimeMillis()
         positionMs.value = ms
         reconcileAux(ms)
+        if(!scrubbing) {
+            for(c in auxClips) {
+                val player=aux[c.id] ?: continue
+                if(!c.contains(ms)) continue
+                watches.remove(c.id)
+                player.seekTo(c.timelineToSource(ms))
+                auxSeekAt[c.id]=lastClockAdvance
+            }
+        }
     }
 
     /**
@@ -528,6 +544,33 @@ class PlaybackController(private val context: Context, private val scope: Corout
             }
             val want = c.sourceStartMs + (pos - c.timelineStartMs)
             val drift = abs(p.currentPosition - want)
+            // A stopped/buffering overlay cannot reach READY via a READY-only drift correction.
+            val state=p.playbackState
+            val watch=watches.getOrPut(c.id){AuxWatch(p.currentPosition,now)}
+            if(!advancing || abs(p.currentPosition-watch.pos)>30L){
+                watch.pos=p.currentPosition
+                watch.since=now
+            }
+            val stalled=now-watch.since > if(state==Player.STATE_BUFFERING) 2600L else 1300L
+            val earlyEnd=state==Player.STATE_ENDED && want+100<c.sourceEndMs
+            if((state==Player.STATE_IDLE || earlyEnd || (advancing && stalled && state!=Player.STATE_ENDED))
+                && now-(auxSeekAt[c.id] ?: 0L)>650L) {
+                if(watch.attempts>=2){
+                    if(watch.attempts==2){
+                        playbackProblem.value="Overlay preview stopped. Seek to retry."
+                        watch.attempts++
+                    }
+                    continue
+                }
+                watch.attempts++
+                watch.since=now
+                auxSeekAt[c.id]=now
+                if(!earlyEnd)p.stop()
+                p.seekTo(want)
+                if(!earlyEnd)p.prepare()
+                p.playWhenReady=advancing
+                continue
+            }
             val canSeek = now - (auxSeekAt[c.id] ?: 0L) >= 700 && p.playbackState == Player.STATE_READY
             if (advancing) {
                 if (drift > 300 && canSeek) { p.seekTo(want); auxSeekAt[c.id] = now }

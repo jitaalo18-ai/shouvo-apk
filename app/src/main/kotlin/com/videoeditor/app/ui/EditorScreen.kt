@@ -150,6 +150,12 @@ import com.videoeditor.core.Framing
 import com.videoeditor.core.MediaKind
 import com.videoeditor.core.TimelineOps
 import com.videoeditor.core.Track
+import com.videoeditor.core.poseAt
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import kotlinx.coroutines.delay
 
 /** Step 2: the editing screen - preview, play/pause, timeline and toolbars. */
@@ -392,6 +398,15 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             val removed=ctl.previewVisual(selected).matte.isNotEmpty()
                             ToolButton(Icons.Filled.Person,if(removed)"Restore BG" else "Remove BG",on=removed){ctl.removeOverlayBg()}
                         }
+                        if(selected.kind==MediaKind.VIDEO && selected.isAudible)
+                            ToolButton(Icons.Filled.GraphicEq,"Extract Audio"){ctl.extractAudio()}
+                        if(selected.isAudible) {
+                            val muted=selected.audio.volume==0f
+                            ToolButton(if(muted) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                                if(muted)"Unmute" else "Mute",on=muted){ctl.toggleMute()}
+                        }
+                        if(selected.kind==MediaKind.VIDEO || selected.kind==MediaKind.IMAGE)
+                            KeyButton(ctl,selected)
                         if(main) ToolButton(Icons.Filled.SwapHoriz,"Transition"){ctl.openTool("Transition")}
                         if(selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver,"Voice enhance"){ctl.openVoice()}
                         ToolButton(Icons.Filled.Delete,"Delete"){ctl.deleteSelected()}
@@ -640,6 +655,24 @@ private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
 }
 
 @Composable
+private fun KeyButton(ctl:EditorController,c:Clip) {
+    val time by ctl.player.positionMs.collectAsState()
+    val keys=remember(c.style){com.videoeditor.core.Visual.parse(c.style).frames}
+    val ms=c.timelineToSource(time.coerceIn(c.timelineStartMs,c.timelineEndMs-1))
+    val set=keys.any { it.ms==ms }
+    ToolButton(Icons.Filled.Diamond,if(set)"Delete key" else "Keyframe",on=set){ctl.toggleKeyframe()}
+    if(keys.isNotEmpty()){
+        val visible=keys.filter { it.ms in c.sourceStartMs until c.sourceEndMs }
+        fun jump(key:com.videoeditor.core.PoseKey){
+            ctl.player.pause()
+            ctl.player.seekTo(c.timelineStartMs+key.ms-c.sourceStartMs)
+        }
+        visible.lastOrNull { it.ms<ms }?.let { k -> ToolButton(Icons.Filled.SkipPrevious,"Prev key"){jump(k)} }
+        visible.firstOrNull { it.ms>ms }?.let { k -> ToolButton(Icons.Filled.SkipNext,"Next key"){jump(k)} }
+    }
+}
+
+@Composable
 private fun ToolButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier.width(when { label.length>10 -> 88.dp; label.length>7 -> 72.dp; else -> 60.dp }).clip(RoundedCornerShape(8.dp))
@@ -692,8 +725,8 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
 
         // `top` is the clip the user edits (a compound counts as one clip); `current` is what is
         // drawn: for a compound, the piece inside it that plays at this moment.
-        val top = TimelineOps.locate(ctl.timeline, position)?.clip
-        val current = TimelineOps.locate(ctl.flat, position)?.clip
+        val top = TimelineOps.locate(ctl.timeline, position)?.clip?.poseAt(position)
+        val current = TimelineOps.locate(ctl.flat, position)?.clip?.poseAt(position)
         val latest by rememberUpdatedState(top)
 
         // running state of the current framing gesture (unsnapped values) and the active guides
@@ -851,7 +884,7 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
                 for (clip in ordered) {
                     key(clip.id) {
                         if (position >= clip.timelineStartMs && position < clip.timelineEndMs && position < total) {
-                            OverlayView(ctl, clip, canvasW, canvasH, canvasWPx, canvasHPx)
+                            OverlayView(ctl, clip.poseAt(position), canvasW, canvasH, canvasWPx, canvasHPx)
                         }
                     }
                 }

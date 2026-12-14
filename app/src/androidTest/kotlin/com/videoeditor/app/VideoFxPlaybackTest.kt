@@ -9,6 +9,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VideoFxPlaybackTest {
+    @Test fun stoppedOverlayResumes() = runBlocking {
+        val main=clipFrom(Fixtures.info("speech_test.mp4"),Track.MAIN)
+        val effect=main.copy(id="upper",track=Track.OVERLAY)
+        withContext(Dispatchers.Main){
+            val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main)
+            val p=PlaybackController(Fixtures.target,scope)
+            try {
+                p.setTimeline(Timeline(listOf(main,effect)))
+                p.play()
+                repeat(2) { n ->
+                    withTimeout(12000){while(!p.auxiliaryIsPlaying(effect.id)) delay(50)}
+                    p.stopAuxForTest(effect.id)
+                    assertFalse(p.auxiliaryIsPlaying(effect.id))
+                    withTimeout(10000){while(!p.auxiliaryIsPlaying(effect.id)) delay(50)}
+                    if(n==0) { p.scrubTo(3200);p.endScrub();p.play() }
+                }
+                assertNull(p.playbackProblem.value)
+                Report.note("Upper video: recovered twice after injected stops, including after scrub")
+            } finally { p.release();scope.cancel() }
+        }
+    }
+
     @Test fun manySequentialEffectsReleaseInactivePlayersAndTimelineKeepsMoving() = runBlocking {
         val main = clipFrom(Fixtures.info("speech_test.mp4"), Track.MAIN)
         val effect = clipFrom(Fixtures.info("portrait_test.mp4"), Track.OVERLAY)

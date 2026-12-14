@@ -20,6 +20,8 @@ import com.videoeditor.app.media.PlaybackController
 import com.videoeditor.app.media.VoiceProcessing
 import com.videoeditor.app.media.canvasSize
 import com.videoeditor.app.captions.SpeechAudio
+import com.videoeditor.core.poseAt
+import com.videoeditor.core.recordPose
 import com.videoeditor.core.AudioAnalysis
 import com.videoeditor.core.AudioFx
 import com.videoeditor.core.AudioLevel
@@ -258,6 +260,49 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     }
 
     // ---- Step 3: Split -------------------------------------------------------------------
+
+    fun toggleMute() {
+        val c=timeline.selected ?: return
+        if(!c.isAudible || busy!=null)return
+        commitEdit(VoiceEdits.change(timeline,setOf(c.id)) { fx ->
+            if(fx.volume==0f) fx.copy(volume=fx.resumeVolume,resumeVolume=1f)
+            else fx.copy(resumeVolume=fx.volume,volume=0f)
+        })
+    }
+
+    fun extractAudio() {
+        val c=timeline.selected ?: return
+        if(!c.isAudible || c.kind!=MediaKind.VIDEO || busy!=null)return
+        player.pause()
+        val muted=VoiceEdits.change(timeline,setOf(c.id)) {
+            if(it.volume==0f) it else it.copy(resumeVolume=it.volume,volume=0f)
+        }
+        val sound=c.copy(id=newClipId(),kind=MediaKind.AUDIO,track=Track.SFX,style="",layer=0,
+            name="Audio · "+c.name, audio=c.audio.copy(duckMain=false,
+                volume=if(c.audio.volume==0f)c.audio.resumeVolume else c.audio.volume,resumeVolume=1f))
+        commitEdit(TimelineOps.select(TimelineOps.addClip(muted,sound),sound.id))
+        message="Audio added separately. Video muted."
+    }
+
+    fun toggleKeyframe() {
+        val c=timeline.selected ?: return
+        if(busy!=null || c.kind !in listOf(MediaKind.IMAGE,MediaKind.VIDEO))return
+        player.pause()
+        val at=position.coerceIn(c.timelineStartMs,c.timelineEndMs-1)
+        if(at!=position)player.seekTo(at)
+        val keys=com.videoeditor.core.Visual.parse(c.style).frames
+        val remove=keys.any { it.ms==c.timelineToSource(at) }
+        val next=c.poseAt(at,keys).recordPose(at,remove)
+        commitEdit(Timeline(timeline.clips.map { if(it.id==c.id) next else it }))
+        message=if(remove)"Keyframe removed" else "Keyframe set. Move the playhead, then drag or pinch."
+    }
+
+    private fun keyMotion(t:Timeline,id:String):Timeline {
+        val c=t.byId(id) ?: return t
+        if(com.videoeditor.core.Visual.parse(c.style).frames.isEmpty()) return t
+        val at=position.coerceIn(c.timelineStartMs,c.timelineEndMs-1)
+        return Timeline(t.clips.map { if(it.id==id) it.recordPose(at) else it })
+    }
 
     fun toggleDucking() {
         val c=timeline.selected ?: return
@@ -549,7 +594,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     /** Zoom / move the main video inside the frame (two-finger pinch in the preview). */
     fun transformMain(id: String, x: Float, y: Float, zoom: Float, rotation: Float) =
-        commitEdit(TimelineOps.transformMain(timeline, id, x, y, zoom, rotation), saveNow = false)
+        commitEdit(keyMotion(TimelineOps.transformMain(timeline, id, x, y, zoom, rotation),id), saveNow = false)
 
     /** "+" on the timeline: adds more videos / images to the end of the main track. */
     fun appendMedia(uris: List<Uri>) {
@@ -1195,7 +1240,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     }
 
     fun transform(id: String, x: Float, y: Float, scale: Float, rotation: Float) =
-        commitEdit(TimelineOps.transform(timeline, id, x, y, scale, rotation), saveNow = false)
+        commitEdit(keyMotion(TimelineOps.transform(timeline, id, x, y, scale, rotation),id), saveNow = false)
 
 
     // ---- Rendering -----------------------------------------------------------------------
