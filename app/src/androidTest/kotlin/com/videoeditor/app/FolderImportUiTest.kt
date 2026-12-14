@@ -36,20 +36,22 @@ class FolderImportUiTest {
             }
         }
         val owner=object:ActivityResultRegistryOwner { override val activityResultRegistry=registry }
-        var kind by mutableStateOf(LibraryKind.VIDEO_FX)
+        var kind by mutableStateOf(LibraryKind.entries.first())
         val before=runBlocking {LibraryKind.entries.flatMap {app.library.observe(it).first()}.map {it.id}.toSet()}
         try {
             rule.setContent {CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {AppTheme {
-                LibraryDialog(app,kind,{}, {}, {},onKindChange={kind=it})
+                key(kind) { LibraryDialog(app,kind,{}, {}, {},onKindChange={kind=it}) }
             }}}
             for(target in LibraryKind.entries) {
                 rule.runOnIdle {kind=target}
+                rule.waitUntil(15000) {rule.onAllNodesWithText(target.addLabel).fetchSemanticsNodes().size==1}
                 rule.onNodeWithText(target.addLabel).assertExists()
                 rule.onNodeWithTag("addLibraryFolder").assertIsDisplayed().performClick()
                 rule.waitUntil(30000) {rule.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty()}
                 val expected=if(target==LibraryKind.OVERLAYS) 5 else 1
                 rule.onNodeWithText("${target.title}: $expected imported · ${8-expected} skipped · 1 folders unreadable.").assertExists()
                 rule.onNodeWithText("Done").performClick()
+                rule.waitUntil(15000) {rule.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty()}
                 if(target==LibraryKind.VIDEO_FX) {rule.waitForIdle();android.os.SystemClock.sleep(700);Shots.take("folder_import_video_fx")}
             }
             assertEquals(LibraryKind.entries.size,launches)
