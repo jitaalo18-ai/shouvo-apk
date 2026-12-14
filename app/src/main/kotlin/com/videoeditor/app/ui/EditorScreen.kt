@@ -41,6 +41,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import com.videoeditor.core.ClipTools
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -363,6 +368,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                                     ToolButton(Icons.Filled.TextFields,"Text"){ctl.addText()}
                                     ToolButton(Icons.Filled.Layers,"Overlay"){shelf="Overlay"}
                                     ToolButton(Icons.Filled.ClosedCaption,"Captions"){ctl.captionSheet=true}
+                                    ToolButton(Icons.Filled.History,"Recent"){ctl.openRecent()}
                                     ToolButton(Icons.Filled.Movie,"Video FX"){ctl.library=LibraryKind.VIDEO_FX}
                                     ToolButton(Icons.Filled.MergeType,"Compound"){ctl.startCompound()}
                                     if(clipboard!=null) ToolButton(Icons.Filled.ContentPaste,"Paste"){ctl.paste()}
@@ -385,12 +391,25 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.Palette,"Style"){ctl.textStyleSheet=true}
                         }
                         ToolButton(Icons.Filled.ContentCut,"Split"){ctl.split()}
-                        if(selected.kind==MediaKind.VIDEO) ToolButton(Icons.Filled.Movie,"Split Scenes"){ctl.splitScenes()}
+                        
                         if(overlay && selected.isAudible && selected.kind==MediaKind.VIDEO)
                             ToolButton(Icons.Filled.GraphicEq,"Auto Ducking",on=selected.audio.duckMain){ctl.toggleDucking()}
                         if(overlay && !selected.isCompound){
                             val removed=ctl.previewVisual(selected).matte.isNotEmpty()
                             ToolButton(Icons.Filled.Person,if(removed)"Restore BG" else "Remove BG",on=removed){ctl.removeOverlayBg()}
+                        }
+                        if(selected.kind==MediaKind.VIDEO || selected.kind==MediaKind.IMAGE){
+                            val playhead by ctl.player.positionMs.collectAsState()
+                            val atKey=selected.contains(playhead) && ClipTools.near(selected,playhead)!=null
+                            ToolButton(Icons.Filled.Diamond,if(atKey)"Remove key" else "Keyframe",on=atKey){ctl.toggleKeyframe()}
+                        }
+                        if(selected.isAudible){
+                            val muted=selected.audio.volume==0f
+                            ToolButton(if(muted) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,if(muted)"Unmute" else "Mute",on=muted){ctl.toggleMute()}
+                        }
+                        if(selected.kind==MediaKind.VIDEO){
+                            ToolButton(Icons.Filled.MusicNote,"Extract Audio"){ctl.extractAudio()}
+                            ToolButton(Icons.Filled.Movie,"Split Scenes"){ctl.splitScenes()}
                         }
                         if(main) ToolButton(Icons.Filled.SwapHoriz,"Transition"){ctl.openTool("Transition")}
                         if(selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver,"Voice enhance"){ctl.openVoice()}
@@ -454,7 +473,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             kind = kind,
             onDismiss = { ctl.library = null },
             onAdd = { when (kind) {
-                LibraryKind.VIDEO_FX, LibraryKind.TRENDING -> { videoFxImportKind = kind; importVideoFx() }
+                LibraryKind.RECENT_VIDEO, LibraryKind.VIDEO_FX, LibraryKind.TRENDING -> { videoFxImportKind = kind; importVideoFx() }
                 LibraryKind.OVERLAYS -> importOverlayLibrary()
                 else -> libraryPicker.launch(arrayOf(kind.mime))
             } },
@@ -692,8 +711,8 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
 
         // `top` is the clip the user edits (a compound counts as one clip); `current` is what is
         // drawn: for a compound, the piece inside it that plays at this moment.
-        val top = TimelineOps.locate(ctl.timeline, position)?.clip
-        val current = TimelineOps.locate(ctl.flat, position)?.clip
+        val top = TimelineOps.locate(ctl.timeline, position)?.clip?.let { ClipTools.pose(it,position) }
+        val current = TimelineOps.locate(ctl.flat, position)?.clip?.let { ClipTools.pose(it,position) }
         val latest by rememberUpdatedState(top)
 
         // running state of the current framing gesture (unsnapped values) and the active guides
@@ -851,7 +870,7 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
                 for (clip in ordered) {
                     key(clip.id) {
                         if (position >= clip.timelineStartMs && position < clip.timelineEndMs && position < total) {
-                            OverlayView(ctl, clip, canvasW, canvasH, canvasWPx, canvasHPx)
+                            OverlayView(ctl, ClipTools.pose(clip,position), canvasW, canvasH, canvasWPx, canvasHPx)
                         }
                     }
                 }

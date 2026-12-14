@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.*
 fun Modifier.subjectMask(ctl:EditorController,c:Clip,v:Visual):Modifier {
     if(v.matte.isEmpty())return this
     val context=LocalContext.current.applicationContext
-    val mask=remember(v.matte){mutableStateOf<Bitmap?>(null)}
+    val mask=remember(v.matte,c.id){mutableStateOf<Bitmap?>(null)}
     val paint=remember { Paint(Paint.FILTER_BITMAP_FLAG).apply {xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)} }
     LaunchedEffect(v.matte,c.timelineStartMs,c.sourceStartMs,c.sourceEndMs){
         try{
@@ -41,8 +41,8 @@ fun Modifier.subjectMask(ctl:EditorController,c:Clip,v:Visual):Modifier {
         catch(e:Exception){ctl.message="Mask unavailable. Restore BG and try again."}
     }
     return graphicsLayer { compositingStrategy=CompositingStrategy.Offscreen }.drawWithContent {
-        drawContent()
         mask.value?.let {
+            drawContent()
             val canvas=drawContext.canvas.nativeCanvas
             canvas.save()
             if(v.mirror)canvas.scale(-1f,1f,size.width/2,size.height/2)

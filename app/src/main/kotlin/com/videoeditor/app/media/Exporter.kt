@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import com.videoeditor.core.ClipTools
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Environment
@@ -296,17 +297,21 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
             videoEffects.add(fit)
             // Zoom / position chosen in the preview: scale around the centre, then move.
             val zoom = TimelineOps.mainZoom(c)
-            if (visual.mirror || zoom != 1f || c.posX != 0.5f || c.posY != 0.5f || c.rotation != 0f || c.stretchX != 1f || c.stretchY != 1f) {
+            if (visual.points.isNotEmpty() || visual.mirror || zoom != 1f || c.posX != 0.5f || c.posY != 0.5f || c.rotation != 0f || c.stretchX != 1f || c.stretchY != 1f) {
                 // The matrix works in frame coordinates that run -1..1 on both axes (y up), so the
                 // rotation is done in an aspect-corrected space to avoid skewing the picture.
                 val frameAspect = canvasW.toFloat() / canvasH
+                videoEffects.add(MatrixTransformation { us ->
+                val pose=ClipTools.pose(c,c.timelineStartMs+us/1000,visual.points)
+                val z=TimelineOps.mainZoom(pose)
                 val matrix = Matrix()
-                matrix.postScale(zoom * c.stretchX * (if(visual.mirror) -1f else 1f), zoom * c.stretchY)
+                matrix.postScale(z * c.stretchX * (if(visual.mirror) -1f else 1f), z * c.stretchY)
                 matrix.postScale(frameAspect, 1f)
-                matrix.postRotate(-c.rotation)
+                matrix.postRotate(-pose.rotation)
                 matrix.postScale(1f / frameAspect, 1f)
-                matrix.postTranslate((c.posX - 0.5f) * 2f, -(c.posY - 0.5f) * 2f)
-                videoEffects.add(MatrixTransformation { matrix })
+                matrix.postTranslate((pose.posX - 0.5f) * 2f, -(pose.posY - 0.5f) * 2f)
+                matrix
+                })
             }
             val item = EditedMediaItem.Builder(mediaItem(c, c.sourceStartMs, c.sourceEndMs))
                 .setEffects(Effects(voice(c,DuckPlan.forClip(c,windows)), videoEffects))
@@ -448,7 +453,8 @@ private class TimedOverlay(
 ) : BitmapOverlay() {
     private val visual=Visual.parse(clip.style)
     private val renderer=OverlayRenderer(visual)
-    private val baseW = clip.scale * canvasW
+    private val refScale=visual.points.maxOfOrNull { it.scale } ?: clip.scale
+    private val baseW = refScale * canvasW
     private val displayW = (baseW * clip.stretchX * visual.width).roundToInt().coerceAtLeast(2)
     private val displayH = (baseW / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * visual.height).roundToInt().coerceAtLeast(2)
     // Keep a magnified overlay from allocating a screen-sized multiple per axis.
@@ -458,11 +464,12 @@ private class TimedOverlay(
     private val targetH=(displayH/sample).roundToInt().coerceAtLeast(2)
     private val decodeW=(targetW/visual.width).roundToInt().coerceAtMost(4096)
     private val decodeH=(targetH/visual.height).roundToInt().coerceAtMost(4096)
-    private val visible: OverlaySettings = OverlaySettings.Builder()
-        .setScale(displayW.toFloat()/targetW,displayH.toFloat()/targetH)
-        .setBackgroundFrameAnchor(clip.posX * 2f - 1f, 1f - clip.posY * 2f)
-        .setRotationDegrees(-clip.rotation)       // overlay settings rotate counter-clockwise
+    private fun settings(c:Clip): OverlaySettings = OverlaySettings.Builder()
+        .setScale(displayW.toFloat()/targetW*c.scale/refScale,displayH.toFloat()/targetH*c.scale/refScale)
+        .setBackgroundFrameAnchor(c.posX * 2f - 1f, 1f - c.posY * 2f)
+        .setRotationDegrees(-c.rotation)       // overlay settings rotate counter-clockwise
         .build()
+    private val visible=settings(clip)
     private val hidden: OverlaySettings = OverlaySettings.Builder().setAlphaScale(0f).build()
     private val blank=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888)
     private var bitmap: Bitmap? = null
@@ -516,7 +523,8 @@ private class TimedOverlay(
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
-        if (active(presentationTimeUs / 1000)) visible else hidden
+        if (!active(presentationTimeUs / 1000)) hidden else if(visual.points.isEmpty()) visible
+        else settings(ClipTools.pose(clip,presentationTimeUs/1000,visual.points))
 
     override fun release() {
         try {

@@ -67,6 +67,11 @@ class PlaybackController(private val context: Context, private val scope: Corout
     private val auxFx = HashMap<String, FxState>()
     /** The isolated voice file each overlay / sound player plays ("" = its own sound). */
     private val auxSource = HashMap<String, String>()
+    private class VideoWatch {
+        @Volatile var frameAt=SystemClock.elapsedRealtime()
+        var attempts=0
+    }
+    private val watches=HashMap<String,VideoWatch>()
     private val auxSeekAt = HashMap<String, Long>()
     val playbackProblem = MutableStateFlow<String?>(null)
     private var lastClockPosition = -1L
@@ -102,6 +107,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
         auxVoice.clear()
         auxSource.clear()
         auxSeekAt.clear()
+        watches.clear()
         isPlaying.value = false
     }
 
@@ -329,6 +335,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
         auxVoice.remove(id)
         auxSource.remove(id)
         auxSeekAt.remove(id)
+        watches.remove(id)
         // A Compose surface may still be attached; keep it until onRelease disconnects it.
     }
 
@@ -372,6 +379,15 @@ class PlaybackController(private val context: Context, private val scope: Corout
             auxVoice[c.id] = item.second
             auxSource[c.id] = c.sourceUri
             if(mutedForTake)p.volume=0f
+            if(c.kind==MediaKind.AUDIO){
+                // Detached tracks may still refer to MP4 containers.
+                p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO,true).build()
+            }else{
+                val watch=VideoWatch()
+                watches[c.id]=watch
+                p.setVideoFrameMetadataListener { _,_,_,_ -> watch.frameAt=SystemClock.elapsedRealtime() }
+            }
             aux[c.id] = p
             p.setMediaItem(item.first, c.timelineToSource(position))
             p.playWhenReady = false
@@ -432,6 +448,16 @@ class PlaybackController(private val context: Context, private val scope: Corout
         seekInFlightSince = System.currentTimeMillis()
         positionMs.value = ms
         reconcileAux(ms)
+        val now=SystemClock.elapsedRealtime()
+        for(c in auxClips){
+            if(!c.contains(ms))continue
+            val p=aux[c.id] ?: continue
+            if(scrubbing && now-(auxSeekAt[c.id] ?: 0L)<100)continue
+            p.setSeekParameters(if(scrubbing)SeekParameters.CLOSEST_SYNC else SeekParameters.EXACT)
+            p.seekTo(c.timelineToSource(ms))
+            auxSeekAt[c.id]=now
+            watches[c.id]?.let { it.frameAt=now; it.attempts=0 }
+        }
     }
 
     /**
@@ -528,7 +554,29 @@ class PlaybackController(private val context: Context, private val scope: Corout
             }
             val want = c.sourceStartMs + (pos - c.timelineStartMs)
             val drift = abs(p.currentPosition - want)
-            val canSeek = now - (auxSeekAt[c.id] ?: 0L) >= 700 && p.playbackState == Player.STATE_READY
+            val watch=watches[c.id]
+            if(watch!=null){
+                if(!advancing)watch.frameAt=now
+                val stale=advancing && overlayViews.containsKey(c.id) && now-watch.frameAt>2200
+                val failed=p.playbackState==Player.STATE_IDLE || (p.playbackState==Player.STATE_ENDED && drift>100)
+                if((stale || failed) && now-(auxSeekAt[c.id] ?: 0L)>650){
+                    if(watch.attempts<2){
+                        watch.attempts++
+                        watch.frameAt=now
+                        auxSeekAt[c.id]=now
+                        p.stop()
+                        p.seekTo(want)
+                        p.prepare()
+                        p.playWhenReady=advancing
+                    }else if(watch.attempts==2){
+                        watch.attempts++
+                        playbackProblem.value="Layer stalled. Move the playhead to retry."
+                    }
+                    continue
+                }
+            }
+            val canSeek = now - (auxSeekAt[c.id] ?: 0L) >= (if(advancing)700L else 120L) &&
+                (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_ENDED)
             if (advancing) {
                 if (drift > 300 && canSeek) { p.seekTo(want); auxSeekAt[c.id] = now }
                 if (!p.playWhenReady) p.play()

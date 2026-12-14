@@ -543,6 +543,7 @@ private fun MainClipView(ctl: EditorController, clip: Clip, pxPerMs: Float, visi
                 )
             }
         }
+        KeyMarkers(clip,pxPerMs,Modifier.matchParentSize())
         if (clip.selected) {
             // Trim handles: drag the left / right handle to hide or bring back the start / end.
             val current by rememberUpdatedState(clip)
@@ -776,6 +777,7 @@ private fun ChipView(
             )
         } else {
             ThumbStrip(clip, pxPerMs, laneHeight, visible)
+            KeyMarkers(clip,pxPerMs,Modifier.matchParentSize())
         }
         if (picked) {
             Box(Modifier.matchParentSize().background(Accent.copy(alpha = 0.35f)))
@@ -846,5 +848,22 @@ private fun TrimHandle(
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(3.dp).height(14.dp).background(Color.Black, RoundedCornerShape(2.dp)))
+    }
+}
+
+@Composable
+private fun KeyMarkers(c:Clip,pxPerMs:Float,modifier:Modifier){
+    if(!c.selected)return
+    val keys=remember(c.style){com.videoeditor.core.Visual.parse(c.style).points}
+    if(keys.isNotEmpty())Canvas(modifier){
+        val r=5.dp.toPx()
+        for(k in keys)if(k.ms in c.sourceStartMs until c.sourceEndMs){
+            val x=((k.ms-c.sourceStartMs)*pxPerMs).coerceIn(0f,size.width)
+            val y=size.height/2
+            val path=androidx.compose.ui.graphics.Path().apply {
+                moveTo(x,y-r);lineTo(x+r,y);lineTo(x,y+r);lineTo(x-r,y);close()
+            }
+            drawPath(path,Color(0xFFFFD54F))
+        }
     }
 }

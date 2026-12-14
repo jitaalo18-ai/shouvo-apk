@@ -21,6 +21,7 @@ import com.videoeditor.app.media.VoiceProcessing
 import com.videoeditor.app.media.canvasSize
 import com.videoeditor.app.captions.SpeechAudio
 import com.videoeditor.core.AudioAnalysis
+import com.videoeditor.core.ClipTools
 import com.videoeditor.core.AudioFx
 import com.videoeditor.core.AudioLevel
 import com.videoeditor.core.AutoCutStrength
@@ -84,6 +85,42 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             if (value == null || value == LibraryKind.OVERLAYS) insertAnchor = null
             currentLibrary = value
         }
+
+    fun openRecent() = openAtPlayhead(LibraryKind.RECENT_VIDEO)
+
+    fun toggleMute(){
+        val c=timeline.selected ?: return
+        commitEdit(Timeline(timeline.clips.map { if(it.id==c.id) ClipTools.mute(c) else it }))
+    }
+
+    fun extractAudio(){
+        val t=ClipTools.extract(timeline,newClipId())
+        if(t==timeline){message="This video has no audio";return}
+        player.pause()
+        commitEdit(t)
+        message="Audio added on a separate track. Video muted."
+    }
+
+    fun toggleKeyframe(){
+        val c=timeline.selected ?: return
+        player.pause()
+        val t=position
+        if(!c.contains(t)){ message="Move the playhead inside this clip"; return }
+        val added=ClipTools.near(c,t)==null
+        commitEdit(Timeline(timeline.clips.map { if(it.id==c.id) ClipTools.record(c,t,true) else it }))
+        message=if(added)"Keyframe added. Move the playhead and adjust the picture." else "Keyframe removed"
+    }
+
+    private fun recordMotion(result:Timeline,id:String){
+        val c=result.byId(id) ?: return
+        if(com.videoeditor.core.Visual.parse(c.style).points.isEmpty()){
+            commitEdit(result,saveNow=false)
+            return
+        }
+        player.pause()
+        val t=position
+        if(c.contains(t))commitEdit(Timeline(result.clips.map { if(it.id==id) ClipTools.record(c,t,false) else it }),saveNow=false)
+    }
 
     fun openTimelineAudio() = openAtPlayhead(lastAudio)
     fun openTimelineVideo() = openAtPlayhead(LibraryKind.VIDEO_FX)
@@ -391,7 +428,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             return
         }
         when (kind) {
-            LibraryKind.VIDEO_FX, LibraryKind.TRENDING, LibraryKind.OVERLAYS -> {
+            LibraryKind.VIDEO_FX, LibraryKind.TRENDING, LibraryKind.RECENT_VIDEO, LibraryKind.OVERLAYS -> {
                 // Video FX go on the layer above the video (overlay track), at the playhead,
                 // fitted to the frame - the main video stays as it is.
                 val fit = if (info.aspect >= canvasAspect) 1f else info.aspect / canvasAspect
@@ -400,8 +437,8 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
                 commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
                 message = "${if (kind == LibraryKind.OVERLAYS) "Overlay" else "Video FX"} added above the video."
             }
-            LibraryKind.SOUND_FX, LibraryKind.MUSIC -> {
-                val track = if (kind == LibraryKind.SOUND_FX) Track.SFX else Track.MUSIC
+            LibraryKind.RECENT_SOUND, LibraryKind.RECENT_MUSIC, LibraryKind.SOUND_FX, LibraryKind.MUSIC -> {
+                val track = if (kind == LibraryKind.SOUND_FX || kind == LibraryKind.RECENT_SOUND) Track.SFX else Track.MUSIC
                 val clip = clipFrom(info, track, timelineStartMs = insertAnchor ?: position, libraryItemId = item.id)
                 commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
             }
@@ -549,7 +586,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     /** Zoom / move the main video inside the frame (two-finger pinch in the preview). */
     fun transformMain(id: String, x: Float, y: Float, zoom: Float, rotation: Float) =
-        commitEdit(TimelineOps.transformMain(timeline, id, x, y, zoom, rotation), saveNow = false)
+        recordMotion(TimelineOps.transformMain(timeline, id, x, y, zoom, rotation),id)
 
     /** "+" on the timeline: adds more videos / images to the end of the main track. */
     fun appendMedia(uris: List<Uri>) {
@@ -1195,7 +1232,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     }
 
     fun transform(id: String, x: Float, y: Float, scale: Float, rotation: Float) =
-        commitEdit(TimelineOps.transform(timeline, id, x, y, scale, rotation), saveNow = false)
+        recordMotion(TimelineOps.transform(timeline, id, x, y, scale, rotation),id)
 
 
     // ---- Rendering -----------------------------------------------------------------------
