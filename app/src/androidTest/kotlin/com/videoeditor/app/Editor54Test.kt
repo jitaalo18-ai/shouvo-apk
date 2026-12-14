@@ -33,7 +33,7 @@ class Editor54Test {
         val tag="favourite_${item.id}"
         rule.waitUntil(15000){rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
         rule.onNodeWithTag(tag).performClick()
-        rule.onNodeWithTag("libraryTab_FAVOURITES").performScrollTo().performClick()
+        rule.onNodeWithTag("libraryTab_FAVOURITES").assertIsDisplayed().performTouchInput {click()}
         rule.waitUntil(15000){rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
         Shots.take("recent54")
         rule.onNodeWithContentDescription("Insert "+item.name).performClick()

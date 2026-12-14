@@ -31,12 +31,13 @@ class VideoImport56Test {
         app.contentResolver.call(tree,"reset",null,null)
         val id=runBlocking {app.projects.create(listOf(Fixtures.info("speech_test.mp4")))}
         val launches=mutableListOf<String>()
+        var document="video"
         val registry=object:ActivityResultRegistry(){
             override fun <I,O> onLaunch(requestCode:Int,contract:ActivityResultContract<I,O>,input:I,options:ActivityOptionsCompat?) {
                 val intent=contract.createIntent(app,input)
                 launches.add(contract.javaClass.simpleName)
                 if(intent.action==Intent.ACTION_OPEN_DOCUMENT)assertTrue(intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE,false))
-                val uri=DocumentsContract.buildDocumentUriUsingTree(tree,"video")
+                val uri=DocumentsContract.buildDocumentUriUsingTree(tree,document)
                 Handler(Looper.getMainLooper()).post { dispatchResult(requestCode,Activity.RESULT_OK,Intent().setData(uri)) }
             }
         }
@@ -80,6 +81,24 @@ class VideoImport56Test {
         add(true)
         add(false)
         assertEquals(listOf("PickMultipleVisualMedia","OpenMultipleDocuments"),launches)
+        document="sound"
+        for(target in listOf(LibraryKind.RECENT_SOUND,LibraryKind.RECENT_MUSIC)) {
+            rule.runOnIdle {ctl.select(null);ctl.player.seekTo(2500)}
+            rule.onNodeWithText("Recent").performScrollTo().performTouchInput {click()}
+            rule.waitUntil(15000){ctl.library==LibraryKind.RECENT_VIDEO}
+            rule.onNodeWithTag("libraryTab_${target.name}").performTouchInput {click()}
+            rule.waitUntil(10000){ctl.library==target}
+            tap(target.addLabel)
+            rule.waitUntil(30000){rule.onAllNodesWithContentDescription("Insert sound").fetchSemanticsNodes().isNotEmpty()}
+            rule.onNodeWithContentDescription("Insert sound").performTouchInput {click()}
+            rule.runOnIdle {
+                val added=ctl.timeline.selected!!
+                assertEquals(if(target==LibraryKind.RECENT_SOUND)Track.SFX else Track.MUSIC,added.track)
+                assertEquals(2500L,added.timelineStartMs)
+            }
+        }
+        assertEquals(4,launches.size)
+        Report.note("Recent Add Sound and Add Music: document import and both audio tracks passed")
         Report.note("Recent Gallery and timeline Files: both video contracts, provider copy, preview and insertion passed")
     }
 }
