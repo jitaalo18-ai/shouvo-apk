@@ -92,6 +92,7 @@ data class LibraryItemEntity(
     val addedAt: Long,
     val removed: Boolean = false,
     @ColumnInfo(defaultValue = "0") val favourite: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val recent: Boolean = false,
 )
 
 @Dao
@@ -152,6 +153,9 @@ abstract class LibraryDao {
     @Query("SELECT * FROM library_items WHERE favourite = 1 AND removed = 0 AND kind IN ('VIDEO_FX', 'TRENDING') ORDER BY addedAt DESC")
     abstract fun observeVideoFavourites(): Flow<List<LibraryItemEntity>>
 
+    @Query("UPDATE library_items SET recent = :enabled WHERE id = :id AND removed = 0")
+    abstract suspend fun setRecent(id: Long, enabled: Boolean)
+
     @Query("UPDATE library_items SET favourite = CASE favourite WHEN 1 THEN 0 ELSE 1 END WHERE id = :id AND removed = 0")
     abstract suspend fun toggleFavourite(id: Long)
 
@@ -179,7 +183,7 @@ abstract class LibraryDao {
 
 @Database(
     entities = [ProjectEntity::class, ClipEntity::class, LibraryItemEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -189,8 +193,14 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "video_editor.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE library_items ADD COLUMN recent INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {

@@ -139,6 +139,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.videoeditor.app.App
+import androidx.compose.material.icons.filled.History
 import com.videoeditor.app.data.LibraryKind
 import com.videoeditor.app.media.CanvasFormat
 import com.videoeditor.core.Align
@@ -366,6 +367,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                                         TimelineOps.locate(ctl.timeline,ctl.player.positionMs.value)?.let{ctl.select(it.clip.id)}
                                     }
                                     ToolButton(Icons.Filled.MusicNote,"Audio"){shelf="Audio"}
+                                    ToolButton(Icons.Filled.History,"Recent"){ctl.openRecent()}
                                     ToolButton(Icons.Filled.TextFields,"Text"){ctl.addText()}
                                     ToolButton(Icons.Filled.Layers,"Overlay"){shelf="Overlay"}
                                     ToolButton(Icons.Filled.ClosedCaption,"Captions"){ctl.captionSheet=true}
@@ -391,6 +393,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.Palette,"Style"){ctl.textStyleSheet=true}
                         }
                         ToolButton(Icons.Filled.ContentCut,"Split"){ctl.split()}
+                        ToolButton(Icons.Filled.History,"Recent"){ctl.openRecent()}
                         if(selected.kind==MediaKind.VIDEO) ToolButton(Icons.Filled.Movie,"Split Scenes"){ctl.splitScenes()}
                         if(overlay && selected.isAudible && selected.kind==MediaKind.VIDEO)
                             ToolButton(Icons.Filled.GraphicEq,"Auto Ducking",on=selected.audio.duckMain){ctl.toggleDucking()}
@@ -475,7 +478,8 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             } },
             onSearch = { ctl.imageSearch = true },
             onKindChange = { ctl.library = it },
-            onInsert = { ctl.insertFromLibrary(kind, it) },
+            recent = ctl.recentMode,
+            onInsert = { ctl.insertFromLibrary(LibraryKind.valueOf(it.kind), it) },
         )
     }
 

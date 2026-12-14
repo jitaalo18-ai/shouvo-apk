@@ -17,7 +17,7 @@ import com.videoeditor.app.data.*
 import kotlinx.coroutines.*
 
 @Composable
-fun FolderImportButton(app: App, kind: LibraryKind, onOpen: () -> Unit) {
+fun FolderImportButton(app: App, kind: LibraryKind, recent: Boolean = false, onOpen: () -> Unit) {
     val scope = rememberCoroutineScope()
     var destination by rememberSaveable { mutableStateOf(kind.name) }
     var progress by remember { mutableStateOf(FolderImportProgress()) }
@@ -30,7 +30,7 @@ fun FolderImportButton(app: App, kind: LibraryKind, onOpen: () -> Unit) {
             progress = FolderImportProgress(); running = true; result = null
             job = scope.launch {
                 try {
-                    val completed = FolderImport.run(app, app.library, target, uri) {
+                    val completed = FolderImport.run(app, app.library, target, uri, recent) {
                         withContext(Dispatchers.Main.immediate) { progress = it }
                     }
                     result = "${target.title}: ${completed.summary()}." +

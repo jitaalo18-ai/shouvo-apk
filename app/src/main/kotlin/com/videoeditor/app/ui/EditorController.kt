@@ -77,12 +77,22 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         private set
     var message by mutableStateOf<String?>(null)
     private var insertAnchor: Long? = null
+    var recentMode by mutableStateOf(false)
+        private set
+    private var lastRecent = LibraryKind.VIDEO_FX
+    fun openRecent() {
+        if (busy != null || !loaded) return
+        recentMode = true
+        openAtPlayhead(lastRecent)
+    }
     private var lastAudio = LibraryKind.MUSIC
     private var currentLibrary by mutableStateOf<LibraryKind?>(null)
     var library: LibraryKind?
         get() = currentLibrary
         set(value) {
-            if (value == LibraryKind.MUSIC || value == LibraryKind.SOUND_FX) lastAudio = value
+            if (value == null || value == LibraryKind.OVERLAYS) recentMode = false
+            if (recentMode && value != null) lastRecent = value
+            else if (value == LibraryKind.MUSIC || value == LibraryKind.SOUND_FX) lastAudio = value
             if (value == null || value == LibraryKind.OVERLAYS) insertAnchor = null
             currentLibrary = value
         }
@@ -415,10 +425,11 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     fun importToLibrary(kind: LibraryKind, uris: List<Uri>) {
         if (uris.isEmpty() || busy != null) return
+        val recent = recentMode
         busy = Busy("Saving to ${kind.title}…")
         scope.launch {
             try {
-                val count = app.library.import(kind, uris)
+                val count = app.library.import(kind, uris, recent)
                 if (count < uris.size) {
                     message = if (count == 0) "These files could not be imported." else "$count of ${uris.size} files were imported."
                 }

@@ -168,6 +168,7 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
 
     fun observe(kind: LibraryKind): Flow<List<LibraryItemEntity>> = dao.observe(kind.name)
 
+    suspend fun setRecent(id: Long, enabled: Boolean) = dao.setRecent(id, enabled)
     fun observeVideoFavourites() = dao.observeVideoFavourites()
     suspend fun toggleFavourite(id: Long) = dao.toggleFavourite(id)
 
@@ -184,9 +185,9 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
     }
 
     /** Copies each picked file into private storage. Returns how many were imported. */
-    suspend fun import(kind: LibraryKind, uris: List<Uri>): Int = importItems(kind, uris).size
+    suspend fun import(kind: LibraryKind, uris: List<Uri>, recent: Boolean = false): Int = importItems(kind, uris, recent).size
 
-    suspend fun importItems(kind: LibraryKind, uris: List<Uri>): List<LibraryItemEntity> = withContext(Dispatchers.IO) {
+    suspend fun importItems(kind: LibraryKind, uris: List<Uri>, recent: Boolean = false): List<LibraryItemEntity> = withContext(Dispatchers.IO) {
         val imported = ArrayList<LibraryItemEntity>()
         for (uri in uris) {
             coroutineContext.ensureActive()
@@ -220,6 +221,7 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
             val info = MediaProbe.probe(context, Uri.fromFile(target))
             if (info == null || !accepts(kind, info.kind)) { target.delete(); continue }
             val record = LibraryItemEntity(
+                    recent = recent,
                     kind = kind.name,
                     name = source.name.substringBeforeLast('.').ifEmpty { source.name },
                     fileName = target.name,

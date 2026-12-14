@@ -64,7 +64,7 @@ class CompoundDataTest {
         val name = "migration_test.db"
         createVersion3(name)
         val db = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
             .build()
         try {
             val repo = ProjectRepository(db)
@@ -79,7 +79,10 @@ class CompoundDataTest {
             assertEquals(false, db.library().get(7)!!.favourite)
             db.library().toggleFavourite(7)
             assertEquals(true, db.library().get(7)!!.favourite)
-            Report.note("db: version 3 -> 8 upgrade kept old project/library; favourite flag usable")
+            assertEquals(false,db.library().get(7)!!.recent)
+            db.library().setRecent(7,true)
+            assertTrue(db.library().get(7)!!.recent)
+            Report.note("db: version 3 -> 9 kept old project/library; favourite and recent flags usable")
             assertEquals("", c.text)
             assertEquals(com.videoeditor.core.AudioFx.NONE, c.audio)
 

@@ -12,7 +12,7 @@ data class FolderImportProgress(val imported: Int = 0, val skipped: Int = 0, val
 
 /** Copies one file at a time; includes descendants, avoids cycles and duplicate document IDs. */
 object FolderImport {
-    suspend fun run(context: Context, repository: LibraryRepository, kind: LibraryKind, tree: Uri,
+    suspend fun run(context: Context, repository: LibraryRepository, kind: LibraryKind, tree: Uri, recent: Boolean = false,
         onProgress: suspend (FolderImportProgress) -> Unit = {}): FolderImportProgress = withContext(Dispatchers.IO) {
         var progress = FolderImportProgress()
         val pending = java.util.ArrayDeque<String>()
@@ -46,7 +46,7 @@ object FolderImport {
                 if (!visited.add("file:$id")) continue
                 progress = progress.copy(current = name); onProgress(progress)
                 val count = try {
-                    repository.import(kind, listOf(DocumentsContract.buildDocumentUriUsingTree(tree, id)))
+                    repository.import(kind, listOf(DocumentsContract.buildDocumentUriUsingTree(tree, id)), recent)
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { 0 }
                 progress = if (count == 1) progress.copy(imported = progress.imported + 1)
