@@ -188,9 +188,34 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
 
     val playing by ctl.player.isPlaying.collectAsState()
 
-    val libraryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val kind = ctl.library
-        if (kind != null) ctl.importToLibrary(kind, uris)
+    // Keep the picker and destination alive independently of the library window.
+    var pendingLibrary by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<LibraryKind?>(null) }
+    fun acceptLibraryFiles(uris:List<android.net.Uri>) {
+        val destination=pendingLibrary ?: return
+        pendingLibrary=null
+        if(uris.isEmpty())return
+        if(ctl.library==null)ctl.library=destination
+        ctl.importToLibrary(destination,uris.distinct())
+    }
+    val libraryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        acceptLibraryFiles(it)
+    }
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) {
+        acceptLibraryFiles(it)
+    }
+    fun chooseFiles(target:LibraryKind,gallery:Boolean=false) {
+        pendingLibrary=target
+        ctl.libraryNotice=null
+        try {
+            if(gallery) {
+                val request=androidx.activity.result.PickVisualMediaRequest.Builder()
+                    .setMediaType(ActivityResultContracts.PickVisualMedia.VideoOnly).build()
+                galleryPicker.launch(request)
+            } else libraryPicker.launch(arrayOf(target.mime))
+        } catch(e:Exception) {
+            pendingLibrary=null
+            ctl.libraryNotice=if(gallery)"Gallery unavailable. Try Files & Google Drive." else "File picker unavailable. Try Add Folder."
+        }
     }
     val greenPicker = rememberMediaImporter(videoOnly=false,multiple=false){ uris ->
         uris.firstOrNull()?.let { ctl.addOverlay(it,true) }
@@ -204,11 +229,6 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
     val importMain = rememberMediaImporter(videoOnly = false, multiple = true) { uris ->
         ctl.appendMedia(uris)
     }
-    var videoFxImportKind by remember { mutableStateOf(LibraryKind.VIDEO_FX) }
-    val importVideoFx = rememberMediaImporter(videoOnly = true, multiple = true) { uris ->
-        ctl.importToLibrary(videoFxImportKind, uris)
-    }
-
     var showStretch by remember { mutableStateOf(false) }
     // Status messages are shown as a small pill over the top of the preview. It does not take
     // touches and never covers the timeline, so gestures keep working while it is visible.
@@ -472,14 +492,12 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             app = app,
             kind = kind,
             onDismiss = { ctl.library = null },
-            onAdd = { when (kind) {
-                LibraryKind.RECENT_VIDEO, LibraryKind.VIDEO_FX, LibraryKind.TRENDING -> { videoFxImportKind = kind; importVideoFx() }
-                LibraryKind.OVERLAYS -> importOverlayLibrary()
-                else -> libraryPicker.launch(arrayOf(kind.mime))
-            } },
+            onAdd = { if(kind==LibraryKind.OVERLAYS) importOverlayLibrary() else chooseFiles(kind) },
+            onVideoSource = { target, gallery -> chooseFiles(target,gallery) },
+            importStatus = ctl.libraryNotice,
             onSearch = { ctl.imageSearch = true },
             onKindChange = { ctl.library = it },
-            onInsert = { ctl.insertFromLibrary(kind, it) },
+            onInsert = { ctl.insertFromLibrary(LibraryKind.valueOf(it.kind), it) },
         )
     }
 

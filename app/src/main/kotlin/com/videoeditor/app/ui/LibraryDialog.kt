@@ -1,6 +1,8 @@
 package com.videoeditor.app.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import android.net.Uri
@@ -99,17 +101,40 @@ fun LibraryDialog(
     onInsert: (LibraryItemEntity) -> Unit,
     onSearch: () -> Unit = {},
     onKindChange: (LibraryKind) -> Unit = {},
+    onVideoSource: ((LibraryKind,Boolean)->Unit)? = null,
+    importStatus:String?=null,
 ) {
+    val recentKinds=listOf(LibraryKind.RECENT_VIDEO, LibraryKind.RECENT_SOUND, LibraryKind.RECENT_MUSIC)
+    val recent=kind in recentKinds
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // Keep the window open, but rebuild the selected folder's content and media player.
+        var selected by rememberSaveable(kind) { mutableStateOf(kind) }
+        val active=if(recent) selected else kind
+        androidx.compose.runtime.key(if(recent) active else null) {
+            LibraryContents(app, active, onDismiss, onAdd, onInsert, onSearch, recentKinds, onVideoSource, importStatus) { next ->
+                if(recent) selected=next
+                onKindChange(next)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryContents(
+    app:App, kind:LibraryKind, onDismiss:()->Unit, onAdd:()->Unit,
+    onInsert:(LibraryItemEntity)->Unit, onSearch:()->Unit,
+    recentKinds:List<LibraryKind>, onVideoSource:((LibraryKind,Boolean)->Unit)?, importStatus:String?, onKindChange:(LibraryKind)->Unit,
+) {
+    val recent=kind in recentKinds
     val scope = rememberCoroutineScope()
     val preferences = remember { app.getSharedPreferences("library_display", 0) }
     var sort by remember(kind) { mutableStateOf(runCatching { LibrarySort.valueOf(preferences.getString("sort_${kind.name}", "NEWEST")!!) }.getOrDefault(LibrarySort.NEWEST)) }
+    var chooseVideo by remember(kind) { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var favourites by rememberSaveable { mutableStateOf(false) }
     val videoLibrary = kind == LibraryKind.VIDEO_FX || kind == LibraryKind.TRENDING
-    val recentKinds=listOf(LibraryKind.RECENT_VIDEO, LibraryKind.RECENT_SOUND, LibraryKind.RECENT_MUSIC)
-    val recent=kind in recentKinds
     val showFavourites = (recent || videoLibrary) && favourites
     val items = androidx.compose.runtime.key(kind, showFavourites) {
         val stream = remember { if (showFavourites && !recent) app.library.observeVideoFavourites() else app.library.observe(kind) }
@@ -128,7 +153,7 @@ fun LibraryDialog(
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                playingId = null; previewError = "This video cannot be previewed."
+                playingId = null; previewError = "This file cannot be previewed."
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) playingId = null
@@ -162,7 +187,7 @@ fun LibraryDialog(
     val shown = sort.apply(items.filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) &&
         (mediaFilter == "All" || (mediaFilter == "Images") == (app.library.mediaKind(it) == MediaKind.IMAGE)) })
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    androidx.compose.runtime.key(kind) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -182,10 +207,34 @@ fun LibraryDialog(
                         }
                     }
                 }
-                if (videoLibrary || recent) {
+                if (recent) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        for(tab in recentKinds) {
+                            val active=kind==tab
+                            Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if(active) Accent else Panel)
+                                .testTag("libraryTab_${tab.name}")
+                                .selectable(selected=active,role=Role.Tab,onClick={
+                                    if(active) favourites=false else onKindChange(tab)
+                                }), contentAlignment=Alignment.Center) {
+                                Text(tab.title, fontSize=13.sp, fontWeight=FontWeight.SemiBold,
+                                    color=if(active) Bg else Color.White, maxLines=1)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Text("${items.size} saved",Modifier.weight(1f),color=Accent,fontSize=14.sp)
+                        FilterChip(selected=showFavourites, onClick={
+                            favourites=!favourites
+                            previewPlayer.stop()
+                            playingId=null
+                            query=""
+                        },label={Text("Favourites")},modifier=Modifier.testTag("libraryTab_FAVOURITES"))
+                    }
+                } else if (videoLibrary) {
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (tab in (if(recent) recentKinds else listOf(LibraryKind.VIDEO_FX, LibraryKind.TRENDING))) {
-                            FilterChip(selected = kind == tab && (recent || !showFavourites), onClick = { favourites = false; previewPlayer.stop(); playingId = null; query = ""; notice = null; onKindChange(tab) }, label = { Text(tab.title) }, modifier = Modifier.testTag("libraryTab_${tab.name}"))
+                        for (tab in listOf(LibraryKind.VIDEO_FX, LibraryKind.TRENDING)) {
+                            FilterChip(selected = kind == tab && !showFavourites, onClick = { favourites = false; previewPlayer.stop(); playingId = null; query = ""; notice = null; onKindChange(tab) }, label = { Text(tab.title) }, modifier = Modifier.testTag("libraryTab_${tab.name}"))
                         }
                         FilterChip(selected = showFavourites, onClick = {
                             favourites = !favourites; previewPlayer.stop(); playingId = null; query = ""; notice = null
@@ -194,11 +243,29 @@ fun LibraryDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 if (!showFavourites) {
-                Button(onClick = onAdd, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = {
+                    previewPlayer.stop()
+                    playingId=null
+                    query=""
+                    if(onVideoSource!=null && (videoLibrary || kind==LibraryKind.RECENT_VIDEO))
+                        chooseVideo=!chooseVideo
+                    else onAdd()
+                }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(kind.addLabel)
                 }
+                if(chooseVideo && onVideoSource!=null) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        Button(onClick={chooseVideo=false;onVideoSource(kind,true)},modifier=Modifier.weight(1f)){
+                            Text("Gallery")
+                        }
+                        Button(onClick={chooseVideo=false;onVideoSource(kind,false)},modifier=Modifier.weight(1.5f)){
+                            Text("Files & Google Drive")
+                        }
+                    }
+                }
+                importStatus?.let { Text(it,color=Accent,fontSize=13.sp) }
                 FolderImportButton(app, kind) { previewPlayer.stop(); playingId = null }
                 }
                 if (kind == LibraryKind.OVERLAYS) {
@@ -222,7 +289,7 @@ fun LibraryDialog(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    if (showFavourites) "${items.size} favourites. Tap a star to remove from Favourites. Your file stays in its original folder." else "${items.size} saved inside the app. Originals can be deleted from your phone. Tap + to insert at the playhead.",
+                    if(recent) "Tap + to insert at the playhead." else if (showFavourites) "${items.size} favourites. Tap a star to remove from Favourites. Your file stays in its original folder." else "${items.size} saved inside the app. Originals can be deleted from your phone. Tap + to insert at the playhead.",
                     fontSize = 12.sp,
                     color = Color.Gray,
                 )

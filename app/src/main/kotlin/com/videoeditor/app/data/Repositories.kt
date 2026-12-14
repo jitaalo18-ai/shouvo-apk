@@ -193,11 +193,15 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
         val imported = ArrayList<LibraryItemEntity>()
         for (uri in uris) {
             coroutineContext.ensureActive()
-            val source = MediaProbe.probe(context, uri) ?: continue
-            val wantedKind = source.kind
-            if (!accepts(kind, wantedKind)) continue
-            val ext = source.name.substringAfterLast('.', "").lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,5}")) }
-                ?: if (wantedKind == MediaKind.IMAGE) "png" else if (wantedKind == MediaKind.VIDEO) "mp4" else "m4a"
+            // Cloud and photo pickers can provide a non-seekable stream. Probe the private
+            // copy instead of opening the provider twice for a video or an audio file.
+            val name=MediaProbe.displayName(context,uri)
+            val mime=runCatching { MediaProbe.mimeType(context,uri,name) }.getOrNull()
+            if(kind.mime=="video/*" && (mime?.startsWith("audio/")==true || mime?.startsWith("image/")==true))continue
+            if(kind.mime=="audio/*" && (mime?.startsWith("video/")==true || mime?.startsWith("image/")==true))continue
+            val ext = name.substringAfterLast('.', "").lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,5}")) }
+                ?: android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                ?: if (mime?.startsWith("image/")==true) "png" else if (kind.mime=="audio/*") "m4a" else "mp4"
             val target = File(dir(kind), "${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.$ext")
             val copied = try {
                 context.contentResolver.openInputStream(uri)?.use { input ->
@@ -224,10 +228,10 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
             if (info == null || !accepts(kind, info.kind)) { target.delete(); continue }
             val record = LibraryItemEntity(
                     kind = kind.name,
-                    name = source.name.substringBeforeLast('.').ifEmpty { source.name },
+                    name = name.substringBeforeLast('.').ifEmpty { name },
                     fileName = target.name,
-                    mimeType = source.mimeType,
-                    durationMs = if (info.durationMs > 0) info.durationMs else source.durationMs,
+                    mimeType = info.mimeType ?: mime,
+                    durationMs = info.durationMs,
                     hasAudio = info.hasAudio,
                     aspect = info.aspect,
                     addedAt = System.currentTimeMillis(),

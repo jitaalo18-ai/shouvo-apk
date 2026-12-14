@@ -77,12 +77,14 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     var message by mutableStateOf<String?>(null)
     private var insertAnchor: Long? = null
     private var lastAudio = LibraryKind.MUSIC
+    var libraryNotice by mutableStateOf<String?>(null)
     private var currentLibrary by mutableStateOf<LibraryKind?>(null)
     var library: LibraryKind?
         get() = currentLibrary
         set(value) {
             if (value == LibraryKind.MUSIC || value == LibraryKind.SOUND_FX) lastAudio = value
             if (value == null || value == LibraryKind.OVERLAYS) insertAnchor = null
+            if(currentLibrary!=value)libraryNotice=null
             currentLibrary = value
         }
 
@@ -406,14 +408,23 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     // ---- Steps 5-7: libraries ------------------------------------------------------------
 
     fun importToLibrary(kind: LibraryKind, uris: List<Uri>) {
-        if (uris.isEmpty() || busy != null) return
+        if (uris.isEmpty())return
+        if(busy!=null){libraryNotice="Please finish the current task and retry.";return}
+        libraryNotice="Saving to ${kind.title}…"
         busy = Busy("Saving to ${kind.title}…")
         scope.launch {
             try {
                 val count = app.library.import(kind, uris)
-                if (count < uris.size) {
-                    message = if (count == 0) "These files could not be imported." else "$count of ${uris.size} files were imported."
+                val status=when(count){
+                    0 -> "Import failed. Choose a readable ${if(kind.mime=="video/*") "video" else "media file"} from phone storage."
+                    uris.size -> "Saved to ${kind.title}. Tap + to insert."
+                    else -> "$count of ${uris.size} files saved to ${kind.title}."
                 }
+                if(library==kind)libraryNotice=status else message=status
+            } catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){
+                android.util.Log.e("Library","Import failed",e)
+                libraryNotice="Import failed. Check file access and available storage."
             } finally {
                 busy = null
             }
