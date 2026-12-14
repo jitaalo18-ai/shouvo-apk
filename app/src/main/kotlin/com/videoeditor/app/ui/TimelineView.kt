@@ -35,7 +35,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.Composable
@@ -152,7 +156,20 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
     }
 
     val scroll = rememberScrollState()
-    val verticalScroll = rememberScrollState()
+    val tracks = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val rows = remember(timeline) { layerRows(timeline) }
+    var showLayers by remember { mutableStateOf(false) }
+    val selectedId = timeline.selected?.id
+    LaunchedEffect(selectedId) {
+        if (selectedId != null) {
+            val index = rows.indexOfFirst { row -> row.any { it.value.id == selectedId } }
+            val info = tracks.layoutInfo
+            val item = info.visibleItemsInfo.find { it.index == index }
+            if (index >= 0 && (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset))
+                tracks.scrollToItem(index)
+        }
+    }
     val dragged = scroll.interactionSource.collectIsDraggedAsState()
     var scrubbing by remember { mutableStateOf(false) }
     LaunchedEffect(dragged.value, pinching) {
@@ -247,26 +264,26 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
                     Ruler(contentEndMs, pxPerMs, visible)
                     // Reserve both shortcut rows, independent of zoom, track count and content length.
                     Spacer(Modifier.height(ADD_BAR_HEIGHT))
-                    Column(Modifier.fillMaxWidth().verticalScroll(verticalScroll),
+                    LazyColumn(Modifier.fillMaxWidth().testTag("trackRows"), state = tracks,
                         verticalArrangement = Arrangement.spacedBy(LANE_GAP)) {
-                        val music = timeline.track(Track.MUSIC)
-                        FreeTrack(ctl, music, MusicColor, pxPerMs, AUDIO_LANE, visible, snapMs)
-                        FreeTrack(ctl, timeline.track(Track.SFX), SfxColor, pxPerMs, AUDIO_LANE, visible, snapMs)
-                        FreeTrack(ctl, timeline.track(Track.TEXT), CaptionColor, pxPerMs, AUDIO_LANE, visible, snapMs)
-                        FreeTrack(ctl, timeline.track(Track.OVERLAY), OverlayColor, pxPerMs, VISUAL_LANE, visible, snapMs)
-                        // main video track
-                        Row(Modifier.height(MAIN_HEIGHT)) {
-                            val pick = ctl.multiPick
-                            val range = ctl.pickRange
-                            timeline.main.forEachIndexed { index, clip ->
-                                key(clip.id) {
-                                    val mark = when {
-                                        pick == null -> PickMark.NONE
-                                        clip.id in pick -> PickMark.TICKED
-                                        range != null && index in range -> PickMark.INCLUDED
-                                        else -> PickMark.OFF
+                        items(rows.size - 1) { index ->
+                            FreeTrack(ctl, rows[index], pxPerMs, visible, snapMs)
+                        }
+                        item(key = "main") {
+                            // main video track
+                            Row(Modifier.height(MAIN_HEIGHT)) {
+                                val pick = ctl.multiPick
+                                val range = ctl.pickRange
+                                timeline.main.forEachIndexed { index, clip ->
+                                    key(clip.id) {
+                                        val mark = when {
+                                            pick == null -> PickMark.NONE
+                                            clip.id in pick -> PickMark.TICKED
+                                            range != null && index in range -> PickMark.INCLUDED
+                                            else -> PickMark.OFF
+                                        }
+                                        MainClipView(ctl, clip, pxPerMs, visible, snapMs, mark, Modifier.testTag("mainClip_$index"))
                                     }
-                                    MainClipView(ctl, clip, pxPerMs, visible, snapMs, mark, Modifier.testTag("mainClip_$index"))
                                 }
                             }
                         }
@@ -296,20 +313,10 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
         Box(Modifier.align(Alignment.Center).padding(vertical = 4.dp).width(2.dp)
             .fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Color.White))
 
-        // Pin the import button to the main filmstrip, including during vertical scrolling.
-        val mainTop = 8.dp + RULER_HEIGHT + LANE_GAP +
-            ADD_BAR_HEIGHT + LANE_GAP +
-            laneHeight(timeline.track(Track.MUSIC), AUDIO_LANE) +
-            laneHeight(timeline.track(Track.SFX), AUDIO_LANE) +
-            laneHeight(timeline.track(Track.TEXT), AUDIO_LANE) +
-            laneHeight(timeline.track(Track.OVERLAY), VISUAL_LANE)
-        val addY = with(density) { mainTop.toPx() + THUMB_HEIGHT.toPx() / 2 - 22.dp.toPx() } - verticalScroll.value
-        // add more videos / images to the end of the main track
+        // Reserve the left shortcut area so the import button never covers a clip.
         Box(
             Modifier
-                .align(Alignment.TopEnd)
-                .offset { IntOffset(0, addY.roundToInt().coerceIn(0, (with(density) { maxHeight.toPx() - 44.dp.toPx() }).roundToInt().coerceAtLeast(0))) }
-                .padding(end = 10.dp)
+                .offset(x = 8.dp, y = 8.dp + RULER_HEIGHT + LANE_GAP + 11.dp)
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color.White)
@@ -317,6 +324,39 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.Add, contentDescription = "Add videos or images", tint = Color.Black)
+        }
+        Text("Layers", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.offset(x = 58.dp, y = 8.dp + RULER_HEIGHT + LANE_GAP + 11.dp)
+                .testTag("layers").clickable { showLayers = true }.padding(12.dp))
+        if (showLayers) Dialog(onDismissRequest = { showLayers = false }) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.72f).clip(RoundedCornerShape(16.dp)).background(Panel).padding(16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Layers", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
+                    Text("Close", color = Accent, modifier = Modifier.clickable { showLayers = false }.padding(12.dp))
+                }
+                val entries = remember(rows) {
+                    rows.flatMapIndexed { i, row -> row.map { i to it.value } }
+                }
+                LazyColumn(Modifier.testTag("layerList")) {
+                    items(entries.size, key = { entries[it].second.id }) { i ->
+                        val (index, c) = entries[i]
+                        Column(Modifier.fillMaxWidth().testTag("layer_" + c.id).clickable {
+                            showLayers = false
+                            if (!c.selected || ctl.multiPick != null) ctl.select(c.id)
+                            if (!c.contains(ctl.player.positionMs.value)) {
+                                ctl.player.pause()
+                                ctl.player.seekTo(c.timelineStartMs)
+                            }
+                            scope.launch { tracks.scrollToItem(index) }
+                        }.padding(vertical = 10.dp)) {
+                            Text("#${rows.size - index}  ${c.track.name}  ·  ${formatTime(c.timelineStartMs)}",
+                                color = Accent, fontSize = 12.sp)
+                            Text(if (c.kind == MediaKind.TEXT) c.text else c.name,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (c.selected) Accent else Color.White)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -599,17 +639,30 @@ private fun CompoundBadge(clip: Clip, withText: Boolean) {
  * separate lanes. All clips of the track live in one box, so a clip keeps its gesture while it is
  * dragged past another clip and changes lane.
  */
+// Use separate layout and hit boundaries, retaining the original clip indices.
+private fun layerRows(timeline: Timeline): List<List<IndexedValue<Clip>>> = buildList {
+    for (track in listOf(Track.MUSIC, Track.SFX, Track.TEXT, Track.OVERLAY)) {
+        val clips = timeline.track(track)
+        val lanes = TimelineOps.lanes(clips)
+        addAll(clips.withIndex().groupBy { lanes.getValue(it.value.id) }.toSortedMap().values)
+    }
+    add(timeline.main.withIndex().toList())
+}
+
 @Composable
-private fun FreeTrack(ctl: EditorController, clips: List<Clip>, color: Color, pxPerMs: Float, laneHeight: Dp, visible: Visible, snapMs: Long) {
-    if (clips.isEmpty()) return
-    val lanes = TimelineOps.lanes(clips)
-    val laneCount = (lanes.values.maxOrNull() ?: 0) + 1
-    Box(Modifier.fillMaxWidth().height(laneHeight * laneCount + LANE_GAP * (laneCount - 1))) {
-        clips.forEachIndexed { index, clip ->
-            key(clip.id) {
-                val chipColor = if (clip.isCompound) CompoundColor else color
-                ChipView(ctl, clip, chipColor, pxPerMs, lanes[clip.id] ?: 0, laneHeight, visible, snapMs, ctl.multiPick?.contains(clip.id) == true, "chip_${clip.track.name}_$index")
-            }
+private fun FreeTrack(ctl: EditorController, row: List<IndexedValue<Clip>>, pxPerMs: Float, visible: Visible, snapMs: Long) {
+    val track = row.first().value.track
+    val height = if (track == Track.OVERLAY) VISUAL_LANE else AUDIO_LANE
+    val color = when (track) {
+        Track.MUSIC -> MusicColor
+        Track.SFX -> SfxColor
+        Track.TEXT -> CaptionColor
+        else -> OverlayColor
+    }
+    Box(Modifier.fillMaxWidth().height(height).clipToBounds()) {
+        for ((index, clip) in row) key(clip.id) {
+            ChipView(ctl, clip, if (clip.isCompound) CompoundColor else color, pxPerMs, height,
+                visible, snapMs, ctl.multiPick?.contains(clip.id) == true, "chip_${clip.track.name}_$index")
         }
     }
 }
@@ -626,7 +679,6 @@ private fun ChipView(
     clip: Clip,
     color: Color,
     pxPerMs: Float,
-    lane: Int,
     laneHeight: Dp,
     visible: Visible,
     snapMs: Long,
@@ -638,15 +690,13 @@ private fun ChipView(
     val haptics = LocalHapticFeedback.current
     val current by rememberUpdatedState(clip)
     val scale by rememberUpdatedState(pxPerMs)
-    val laneState by rememberUpdatedState(lane)
     val shape = RoundedCornerShape(5.dp)
-    val laneStepPx = with(density) { (laneHeight + LANE_GAP).toPx() }
     var baseStart by remember { mutableStateOf(0L) }
     var baseEnd by remember { mutableStateOf(0L) }
 
     var body = Modifier
-        .offset { IntOffset((current.timelineStartMs * scale).roundToInt(), (laneState * laneStepPx).roundToInt()) }
-        .width(with(density) { (clip.durationMs * pxPerMs).toDp() })
+        .offset { IntOffset((current.timelineStartMs * scale).roundToInt(), 0) }
+        .width(with(density) { (clip.durationMs * pxPerMs).coerceAtLeast(1f).toDp() })
         .height(laneHeight)
         .testTag(tag)
         .clip(shape)
