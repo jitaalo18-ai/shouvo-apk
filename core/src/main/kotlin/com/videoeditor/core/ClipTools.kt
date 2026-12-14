@@ -60,3 +60,11 @@ object ClipTools {
         return TimelineOps.addClip(Timeline(t.clips.map { if(it.id==c.id) muted else it }),track)
     }
 }
+
+// Virtual image sources are rebased to zero when trimmed. Carry their key times with them.
+internal fun Clip.rebaseImage(offset:Long):Clip {
+    if(kind!=MediaKind.IMAGE || offset==0L)return this
+    val v=Visual.parse(style)
+    if(v.points.isEmpty())return this
+    return copy(style=v.copy(points=v.points.map { it.copy(ms=it.ms-offset) }).encode())
+}

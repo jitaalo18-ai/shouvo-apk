@@ -52,7 +52,7 @@ class FolderImportUiTest {
                 rule.onNodeWithText("Done").performClick()
                 if(target==LibraryKind.VIDEO_FX) {rule.waitForIdle();android.os.SystemClock.sleep(700);Shots.take("folder_import_video_fx")}
             }
-            assertEquals(5,launches)
+            assertEquals(LibraryKind.entries.size,launches)
         } finally {runBlocking {LibraryKind.entries.forEach {k -> app.library.observe(k).first().filter {it.id !in before}.forEach {app.library.remove(it.id)}}}}
     }
 }

@@ -6,6 +6,13 @@ import org.junit.Test
 class ClipToolsTests {
     private val c=Clip("v",Track.OVERLAY,MediaKind.VIDEO,"test",sourceDurationMs=9000,sourceStartMs=1000,
         sourceEndMs=5000,timelineStartMs=500,hasAudio=true,selected=true,audio=AudioFx(volume=.65f))
+    @Test fun trimAnimatedImage(){
+        val start=ClipTools.record(c.copy(kind=MediaKind.IMAGE,sourceStartMs=0),500,true)
+        val moving=ClipTools.record(start.copy(posX=1f),2500,false)
+        val trimmed=TimelineOps.trimStart(Timeline(listOf(moving)),c.id,1500).selected!!
+        assertEquals(.75f,ClipTools.pose(trimmed,1500).posX,.001f)
+        assertEquals(1f,ClipTools.pose(trimmed,2500).posX,.001f)
+    }
     @Test fun muteAndPersist(){
         val m=ClipTools.mute(c)
         assertEquals(0f,m.audio.volume)

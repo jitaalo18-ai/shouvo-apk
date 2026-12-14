@@ -28,7 +28,7 @@ object Compound {
 
     /** [c] cut down to the part from [from] to [to] (times relative to the clip's own start). */
     private fun crop(c: Clip, from: Long, to: Long): Clip =
-        if (c.hasVirtualSource) c.copy(sourceStartMs = 0, sourceEndMs = to - from, captionTiming = CaptionTiming.shift(c.captionTiming, -c.sourceStartMs - from))
+        if (c.hasVirtualSource) c.rebaseImage(c.sourceStartMs + from).copy(sourceStartMs = 0, sourceEndMs = to - from, captionTiming = CaptionTiming.shift(c.captionTiming, -c.sourceStartMs - from))
         else c.copy(sourceStartMs = c.sourceStartMs + from, sourceEndMs = c.sourceStartMs + to)
 
     /** Overlay layers numbered 0, 1, 2 ... in the given order (bottom first). */
@@ -264,12 +264,21 @@ object Compound {
                 (child.track == Track.OVERLAY || child.track == Track.TEXT) && onMain -> placeOverlay(c, cropped, canvasAspect)
                 else -> cropped
             }
+            val v=Visual.parse(cropped.style)
+            val transformed=if(onMain && v.points.isNotEmpty()){
+                val keys=v.points.map { point ->
+                    val pose=cropped.copy(posX=point.x,posY=point.y,scale=point.scale,rotation=point.angle)
+                    val p=if(child.track==Track.MAIN)place(c,pose,canvasAspect) else placeOverlay(c,pose,canvasAspect)
+                    MotionPoint(point.ms,p.posX,p.posY,p.scale,p.rotation)
+                }
+                placed.copy(style=v.copy(points=keys).encode())
+            }else placed
             val layer = when {
                 child.track != Track.OVERLAY -> placed.layer
                 onMain -> INSIDE_MAIN_LAYER + (overlayRank[child.id] ?: 0)
                 else -> c.layer
             }
-            out += placed.copy(
+            out += transformed.copy(
                 id = idFor(child),
                 timelineStartMs = c.timelineStartMs + (s - ws),
                 selected = c.selected,

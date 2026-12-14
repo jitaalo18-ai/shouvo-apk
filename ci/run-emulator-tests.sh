@@ -20,7 +20,7 @@ adb logcat -c
 # Explicit smoke branches run the studio feature suite; normal branches run all tests.
 filter=()
 if [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-editor054* ]]; then
-  filter=(-e class "$PKG.Editor54Test,$PKG.RemoveBgTest,$PKG.VideoFxPlaybackTest,$PKG.LayerSelectionTest,$PKG.TimelineVideoTest,$PKG.TimelineAudioTest,$PKG.Layout50Test")
+  filter=(-e class "$PKG.Editor54Test,$PKG.FolderImportTest,$PKG.FolderImportUiTest,$PKG.RemoveBgTest,$PKG.VideoFxPlaybackTest,$PKG.LayerSelectionTest,$PKG.TimelineVideoTest,$PKG.TimelineAudioTest,$PKG.Layout50Test")
 elif [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-layers053 ]]; then
   filter=(-e class "$PKG.LayerSelectionTest,$PKG.TimelineVideoTest,$PKG.TimelineAudioTest,$PKG.Layout50Test,$PKG.VideoFxPlaybackTest")
 elif [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-video052 ]]; then
