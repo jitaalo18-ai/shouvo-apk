@@ -146,6 +146,10 @@ abstract class LibraryDao {
     @Query("SELECT * FROM library_items WHERE kind = :kind AND removed = 0 ORDER BY addedAt DESC")
     abstract fun observe(kind: String): Flow<List<LibraryItemEntity>>
 
+    /** One live inventory for global search, excluding deleted/hidden library records. */
+    @Query("SELECT * FROM library_items WHERE removed = 0 ORDER BY addedAt DESC, id DESC")
+    abstract fun observeActive(): Flow<List<LibraryItemEntity>>
+
     @Query("SELECT * FROM library_items WHERE id = :id")
     abstract suspend fun get(id: Long): LibraryItemEntity?
 

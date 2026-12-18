@@ -43,7 +43,7 @@ enum class EditorTool(val label: String, vararg val aliases: String) {
 }
 
 object ToolSearch {
-    private fun norm(s: String) = s.lowercase(Locale.ROOT)
+    internal fun norm(s: String) = s.lowercase(Locale.ROOT)
         .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
     private fun compact(s: String) = s.replace(" ", "")
 
@@ -58,7 +58,7 @@ object ToolSearch {
         return d[a.length][b.length]
     }
 
-    private fun score(q: String, name: String): Int {
+    internal fun score(q: String, name: String): Int {
         val n = norm(name)
         if (q == n || compact(q) == compact(n)) return 1000
         if (n.startsWith(q)) return 850 - (n.length-q.length).coerceAtMost(100)

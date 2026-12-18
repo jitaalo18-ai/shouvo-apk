@@ -232,6 +232,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
     }
     var showStretch by remember { mutableStateOf(false) }
     var showToolSearch by remember { mutableStateOf(false) }
+    var searchAnchorMs by remember { mutableStateOf(0L) }
     fun searchableOverlay(): Clip? {
         val selected = ctl.timeline.selected
         return selected?.takeIf { it.track == Track.OVERLAY && !it.isCompound }
@@ -349,7 +350,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                     )
                 }
                 IconButton(
-                    onClick = { ctl.player.pause(); showToolSearch = true },
+                    onClick = { ctl.player.pause(); searchAnchorMs = ctl.player.positionMs.value; showToolSearch = true },
                     enabled = ctl.loaded && ctl.busy == null && ctl.multiPick == null,
                     modifier = Modifier.testTag("toolSearchButton"),
                 ) {
@@ -566,7 +567,19 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
         }
     }
 
-    if (showToolSearch) ToolSearchDialog({ showToolSearch = false }, ::toolUnavailable, ::executeTool)
+    if (showToolSearch) ToolSearchDialog(
+        app = app,
+        anchorMs = searchAnchorMs,
+        onDismiss = { showToolSearch = false },
+        unavailable = ::toolUnavailable,
+        onChoose = ::executeTool,
+        onInsert = { item ->
+            if (ctl.insertSearchedMedia(item, searchAnchorMs)) {
+                showToolSearch = false
+                true
+            } else false
+        },
+    )
 
     ctl.autoCutReview?.let { review ->
         AutoCutSheet(ctl, review)

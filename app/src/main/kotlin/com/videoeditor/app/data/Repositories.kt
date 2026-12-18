@@ -171,6 +171,8 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
 
     fun observe(kind: LibraryKind): Flow<List<LibraryItemEntity>> = dao.observe(kind.name)
 
+    fun observeActive(): Flow<List<LibraryItemEntity>> = dao.observeActive()
+
     fun observeVideoFavourites() = dao.observeVideoFavourites()
     suspend fun toggleFavourite(id: Long) = dao.toggleFavourite(id)
 

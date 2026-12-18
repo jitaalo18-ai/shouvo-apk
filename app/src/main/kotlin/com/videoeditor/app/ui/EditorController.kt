@@ -437,7 +437,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     /** Timeline Add video inserts on MAIN. Ordinary Video FX/Recent/Overlay remain overlays. */
     fun insertFromLibrary(kind: LibraryKind, item: LibraryItemEntity) {
         val info = app.library.toMediaInfo(item)
-        if (!app.library.file(item).exists()) {
+        if (!app.library.file(item).exists() || item.removed) {
             message = "The saved file is missing."
             return
         }
@@ -452,23 +452,51 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             message = "Video inserted on main timeline. Undo to restore."
             return
         }
+        insertFreeLibraryItem(kind, item, info, insertAnchor ?: position)
+        library = null
+    }
+
+    /** Global search always adds to a free track, never to Main, even after Main Insert mode. */
+    fun insertSearchedMedia(item: LibraryItemEntity, anchorMs: Long): Boolean {
+        if (!loaded || busy != null || multiPick != null) return false
+        val kind = runCatching { LibraryKind.valueOf(item.kind) }.getOrNull() ?: return false
+        if (item.removed || !app.library.file(item).isFile) {
+            message = "The saved file is missing."
+            return false
+        }
+        val info = app.library.toMediaInfo(item)
+        if (info.kind != MediaKind.IMAGE && info.durationMs <= 0) {
+            message = "This media file is not playable."
+            return false
+        }
+        player.pause()
+        val anchor = anchorMs.coerceIn(0L, timeline.durationMs)
+        insertFreeLibraryItem(kind, item, info, anchor)
+        player.seekTo(anchor)
+        return true
+    }
+
+    private fun insertFreeLibraryItem(
+        kind: LibraryKind,
+        item: LibraryItemEntity,
+        info: com.videoeditor.app.media.MediaInfo,
+        anchor: Long,
+    ) {
         when (kind) {
             LibraryKind.VIDEO_FX, LibraryKind.TRENDING, LibraryKind.RECENT_VIDEO, LibraryKind.OVERLAYS -> {
-                // Video FX go on the layer above the video (overlay track), at the playhead,
-                // fitted to the frame - the main video stays as it is.
                 val fit = if (info.aspect >= canvasAspect) 1f else info.aspect / canvasAspect
-                val clip = clipFrom(info, Track.OVERLAY, timelineStartMs = insertAnchor ?: position, libraryItemId = item.id)
+                val clip = clipFrom(info, Track.OVERLAY, timelineStartMs = anchor, libraryItemId = item.id)
                     .copy(posX = 0.5f, posY = 0.5f, scale = fit.coerceIn(TimelineOps.MIN_SCALE, 1f))
                 commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
                 message = "${if (kind == LibraryKind.OVERLAYS) "Overlay" else "Video FX"} added above the video."
             }
             LibraryKind.RECENT_SOUND, LibraryKind.RECENT_MUSIC, LibraryKind.SOUND_FX, LibraryKind.MUSIC -> {
                 val track = if (kind == LibraryKind.SOUND_FX || kind == LibraryKind.RECENT_SOUND) Track.SFX else Track.MUSIC
-                val clip = clipFrom(info, track, timelineStartMs = insertAnchor ?: position, libraryItemId = item.id)
+                val clip = clipFrom(info, track, timelineStartMs = anchor, libraryItemId = item.id)
                 commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
+                message = if (track == Track.SFX) "Sound FX added to timeline." else "BG Music added to timeline."
             }
         }
-        library = null
     }
 
     // ---- Step 8: Overlay -----------------------------------------------------------------
