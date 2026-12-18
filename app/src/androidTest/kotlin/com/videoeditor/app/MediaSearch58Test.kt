@@ -87,8 +87,13 @@ class MediaSearch58Test {
         }
         fun result(item: LibraryItemEntity): SemanticsNodeInteraction {
             val tag = "mediaResult_${item.id}"
-            rule.waitUntil(15000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
-            return rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+            rule.waitUntil(15000) {
+                rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() ||
+                    rule.onAllNodes(hasText("Saved files",substring=true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            // LazyColumn may not compose a result until it is scrolled into view.
+            rule.onNodeWithTag("toolSuggestions").performScrollToNode(hasTestTag(tag))
+            return rule.onNodeWithTag(tag).assertIsDisplayed()
         }
         fun assertInsert(item: LibraryItemEntity, track: Track, time: Long, count: Int) {
             rule.runOnIdle {
@@ -128,9 +133,8 @@ class MediaSearch58Test {
         rule.waitUntil(10000) { ctl.insertOnMain }
         rule.onNodeWithContentDescription("Close").performClick()
         search("falcon b-roll",5600)
-        result(video)
-        result(trending)
-        rule.onAllNodesWithText("Main timeline · Split & insert").assertCountEquals(2)
+        result(video).assertTextContains("Main timeline · Split & insert")
+        result(trending).assertTextContains("Main timeline · Split & insert")
         Shots.take("search59_video")
         result(video).performTouchInput { longClick() }
         rule.runOnIdle {

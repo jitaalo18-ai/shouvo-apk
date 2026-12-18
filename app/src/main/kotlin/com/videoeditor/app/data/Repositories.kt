@@ -260,7 +260,9 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
     suspend fun addFile(kind: LibraryKind, name: String, file: File, mimeType: String?): Boolean =
         withContext(Dispatchers.IO) {
             val info = MediaProbe.probe(context, Uri.fromFile(file))
-            if (info == null || info.durationMs <= 0) {
+            // Still images intentionally have no media duration; clipFrom assigns their
+            // virtual timeline length. Match the same kind validation as imported files.
+            if (info == null || !accepts(kind, info.kind) || (info.kind != MediaKind.IMAGE && info.durationMs <= 0)) {
                 file.delete()
                 return@withContext false
             }
@@ -269,7 +271,7 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
                     kind = kind.name,
                     name = name,
                     fileName = file.name,
-                    mimeType = mimeType,
+                    mimeType = info.mimeType ?: mimeType,
                     durationMs = info.durationMs,
                     hasAudio = info.hasAudio,
                     aspect = info.aspect,
