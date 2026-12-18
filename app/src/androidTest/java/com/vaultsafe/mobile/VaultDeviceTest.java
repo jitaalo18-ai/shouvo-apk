@@ -1,5 +1,11 @@
 package com.vaultsafe.mobile;
 import android.content.Context;
+import android.content.Intent;
+import android.app.Instrumentation;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.KeyEvent;
+import android.widget.TextView;
 import android.media.MediaScannerConnection;
 import android.os.Environment;
 import android.graphics.Bitmap;
@@ -36,5 +42,24 @@ public class VaultDeviceTest {
         assertFalse("hidden photo must not remain indexed",indexed(c,picture));
         v.restore(e);assertTrue(picture.exists());assertTrue(note.exists());assertTrue("photo restored to gallery",indexed(c,picture));
         v.forget(e);assertTrue(note.delete());assertTrue(nested.delete());assertTrue(picture.delete());assertTrue(folder.delete());scan(c,picture);
+    }
+    private TextView findText(View v,String value){
+        if(v instanceof TextView&&((TextView)v).getText().toString().equals(value))return (TextView)v;
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){TextView t=findText(g.getChildAt(i),value);if(t!=null)return t;}}
+        return null;
+    }
+    @Test public void opensDashboardAndPicker()throws Exception{
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+        Context c=ins.getTargetContext();
+        MainActivity a=(MainActivity)ins.startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            ins.waitForIdleSync();ins.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);ins.waitForIdleSync();
+            ins.runOnMainSync(()->{
+                TextView importButton=findText(a.getWindow().getDecorView(),"+  Import files or folders");
+                assertNotNull("Dashboard import button",importButton);assertTrue(importButton.performClick());
+                assertNotNull("Picker cancel button",findText(a.getWindow().getDecorView(),"Cancel"));
+                assertNotNull("Storage location button",findText(a.getWindow().getDecorView(),"Storage locations"));
+            });
+        }finally{ins.runOnMainSync(a::finish);}
     }
 }

@@ -42,6 +42,17 @@ public class EngineTest {
         VaultEngine resumed=new VaultEngine(priv,guard,events::add);VaultEngine.Entry recover=resumed.list().stream().filter(x->x.name().equals("interrupted")).findFirst().get();
         check(recover.state==VaultEngine.State.HIDING,"interrupted hide retains recovery journal");
         resumed.restore(recover);check(a.exists()&&b.exists()&&recover.state==VaultEngine.State.VISIBLE,"partial hide recovered without loss");
+        resumed.hide(recover);
+        VaultEngine stopRestore=new VaultEngine(priv,guard,f->{throw new RuntimeException("simulated stop during restore");});
+        VaultEngine.Entry recovering=stopRestore.list().stream().filter(x->x.name().equals("interrupted")).findFirst().get();
+        try{stopRestore.restore(recovering);throw new AssertionError("expected restore stop");}catch(RuntimeException ex){}
+        File staging=new File(shared,".vaultsafe-restore-"+recovering.id);
+        write(new File(staging,".vaultsafe-test.part"),"unfinished temporary copy");
+        VaultEngine retry=new VaultEngine(priv,guard,events::add);
+        VaultEngine.Entry restoreRetry=retry.list().stream().filter(x->x.name().equals("interrupted")).findFirst().get();
+        check(restoreRetry.state==VaultEngine.State.RESTORING,"interrupted restore journal persisted");
+        retry.restore(restoreRetry);
+        check(a.exists()&&b.exists()&&!staging.exists(),"interrupted restore staging recovered automatically");
         File broken=new File(shared,"missing.txt");write(broken,"x");VaultEngine.Entry missing=resumed.register(broken);broken.delete();
         fail(()->resumed.hide(missing),"missing original rejected");
         File link=new File(shared,"link");Files.createSymbolicLink(link.toPath(),one.toPath());fail(()->resumed.register(link),"symbolic links rejected");

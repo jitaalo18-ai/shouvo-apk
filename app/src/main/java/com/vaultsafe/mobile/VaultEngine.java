@@ -96,12 +96,12 @@ public final class VaultEngine {
             for(File c:ac)compare(c,new File(b,c.getName()));
         }else if(!sameFile(a,b))throw new IOException("Verification failed: "+a.getName());
     }
-    private static void copyFile(File from,File to) throws IOException {
+    private static void copyFile(File from,File to,File staging) throws IOException {
         safe(from);safe(to);
         if(!from.isFile())throw new IOException("Source unavailable: "+from.getName());
         if(to.exists()) {if(sameFile(from,to))return;throw new IOException("Name conflict: "+to.getName());}
         File parent=to.getParentFile(); if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Cannot create destination");
-        File tmp=File.createTempFile(".vaultsafe-", ".part",parent);
+        File tmp=File.createTempFile(".vaultsafe-", ".part",staging==null?parent:staging);
         try {
             try(InputStream in=new BufferedInputStream(new FileInputStream(from));FileOutputStream out=new FileOutputStream(tmp)){
                 byte[] b=new byte[128*1024];int n;while((n=in.read(b))!=-1)out.write(b,0,n);out.getFD().sync();
@@ -111,14 +111,14 @@ public final class VaultEngine {
             Files.move(tmp.toPath(),to.toPath()); // no replacement
         }finally{if(tmp.exists())tmp.delete();}
     }
-    private void copyTree(File from,File to,boolean announce) throws IOException {
+    private void copyTree(File from,File to,boolean announce,File staging) throws IOException {
         safe(from);safe(to);
         if(from.isDirectory()){
             if(to.exists()&&!to.isDirectory())throw new IOException("Name conflict: "+to.getName());
             if(!to.isDirectory()&&!to.mkdirs())throw new IOException("Cannot create directory "+to.getName());
-            for(File f:children(from))copyTree(f,new File(to,f.getName()),announce);
+            for(File f:children(from))copyTree(f,new File(to,f.getName()),announce,staging);
             to.setLastModified(from.lastModified());
-        }else{copyFile(from,to);if(announce)listener.fileChanged(to);}
+        }else{copyFile(from,to,staging);if(announce)listener.fileChanged(to);}
     }
     private static void cleanup(File f) throws IOException {
         if(!f.exists())return;safe(f);if(f.isDirectory())for(File c:children(f))cleanup(c);
@@ -156,7 +156,7 @@ public final class VaultEngine {
             long[] s=stats(src);
             if(root.getUsableSpace()<s[0]+1024*1024)throw new IOException("Not enough private storage to safely verify a copy");
             cleanup(dir(e));
-            try{copyTree(src,snap,false);compare(src,snap);e.bytes=s[0];e.count=s[1];state(e,State.HIDING);}
+            try{copyTree(src,snap,false,null);compare(src,snap);e.bytes=s[0];e.count=s[1];state(e,State.HIDING);}
             catch(IOException ex){if(e.state==State.VISIBLE)try{cleanup(dir(e));}catch(IOException ignored){}throw ex;}
         }
         if(!snap.exists())throw new IOException("Private snapshot unavailable; original will not be removed");
@@ -170,8 +170,25 @@ public final class VaultEngine {
         if(!snap.exists())throw new IOException("Private snapshot unavailable");
         verifySubset(src,snap); // reject existing unknown or conflicting files
         state(e,State.RESTORING);
-        copyTree(snap,src,true);compare(src,snap);state(e,State.VISIBLE);
+        // Public temporary files live in a per-entry hidden sibling directory, not inside
+        // the restored tree, so a process interruption cannot make retry see a false conflict.
+        File staging=new File(src.getParentFile(),".vaultsafe-restore-"+e.id);
+        safe(staging);
+        if(!staging.isDirectory()&&!staging.mkdirs())throw new IOException("Cannot create restore staging directory");
+        clearRestoreTemps(staging);
+        copyTree(snap,src,true,staging);compare(src,snap);
+        clearRestoreTemps(staging);
+        if(!staging.delete())throw new IOException("Cannot remove restore staging directory");
+        state(e,State.VISIBLE);
         try{cleanup(dir(e));}catch(IOException ignored){/* retain verified redundant private bytes */}
+    }
+    private static void clearRestoreTemps(File staging)throws IOException {
+        for(File f:children(staging)){
+            safe(f);
+            if(!f.isFile()||!f.getName().startsWith(".vaultsafe-")||!f.getName().endsWith(".part"))
+                throw new IOException("Unexpected file in restore staging directory; move it away and retry.");
+        }
+        for(File f:children(staging))if(!f.delete())throw new IOException("Cannot remove interrupted restore temporary file");
     }
     public synchronized void forget(Entry e) throws IOException {
         if(e.state!=State.VISIBLE)throw new IOException("Unhide first to keep your files safe");

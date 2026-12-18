@@ -1,4 +1,4 @@
-# VaultSafe 1.0 — Android 11+
+# VaultSafe 1.0.1 — Android 11+
 A standalone local file vault. It tracks shared-storage files and recursively imports folders, optionally hides them in Android private no-backup storage, and unhides them to the original location. Original files are removed only after verified copies are present. The private snapshot is retained during interrupted operations. SHA-256 verification, collision detection, search, state filters and device-credential unlock are included.
 
 ## Install & use

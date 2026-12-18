@@ -26,7 +26,7 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: VaultSafe-1.0-build
+          name: VaultSafe-1.0.1-build
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: VaultSafe-1.0-build
+          name: VaultSafe-1.0.1-build
           path: artifacts
       - name: Enable KVM
         run: |
@@ -58,30 +58,27 @@ jobs:
             adb install -r "$(find artifacts -name app-debug-androidTest.apk | head -1)"
             adb shell appops set com.vaultsafe.mobile MANAGE_EXTERNAL_STORAGE allow
             adb shell am instrument -w -r com.vaultsafe.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee test-result.txt
-            grep -q 'OK (1 test)' test-result.txt
+            grep -q 'OK (2 tests)' test-result.txt
             adb shell am start -n com.vaultsafe.mobile/.MainActivity
             sleep 3
-            adb shell screencap -p /sdcard/vault-safe.png
-            adb pull /sdcard/vault-safe.png vault-safe.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: VaultSafe-Android-test
           path: |
             test-result.txt
-            vault-safe.png
   publish:
     needs: [build, emulator]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: VaultSafe-1.0-build
+          name: VaultSafe-1.0.1-build
           path: artifacts
       - name: Publish tested APK
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cp "$(find artifacts -name app-debug.apk | head -1)" VaultSafe-1.0.apk
-          gh release create vaultsafe-v1.0 VaultSafe-1.0.apk --target "${{ github.sha }}" --title "VaultSafe 1.0" --notes "Android 11+; automated JVM and emulator tests passed. Restore hidden files before uninstalling."
+          cp "$(find artifacts -name app-debug.apk | head -1)" VaultSafe-1.0.1.apk
+          gh release create vaultsafe-v1.0.1 VaultSafe-1.0.1.apk --target "${{ github.sha }}" --title "VaultSafe 1.0.1" --notes "Android 11+; automated JVM and emulator tests passed. Restore hidden files before uninstalling."
