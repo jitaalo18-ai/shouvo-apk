@@ -38,6 +38,7 @@ import com.videoeditor.core.Snap
 import com.videoeditor.core.Timeline
 import com.videoeditor.core.TimelineOps
 import com.videoeditor.core.Track
+import com.videoeditor.core.Visual
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
@@ -51,6 +52,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 data class Busy(val label: String, val progress: Float? = null)
+internal data class KeyframeSelection(val clipId: String, val sourceMs: Long)
 
 /**
  * Timeline Editor state for one open project. Every edit produces a new immutable [Timeline]
@@ -105,14 +107,74 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         message="Audio added on a separate track. Video muted."
     }
 
+    private var chosenKeyframe by mutableStateOf<KeyframeSelection?>(null)
+    internal val activeKeyframe: KeyframeSelection?
+        get() = chosenKeyframe?.takeIf { key ->
+            val c = timeline.selected
+            c != null && c.id == key.clipId && key.sourceMs in c.sourceStartMs until c.sourceEndMs &&
+                Visual.parse(c.style).points.any { it.ms == key.sourceMs }
+        }
+    private var joystickEditing = false
+    private var joystickChanged = false
+
     fun toggleKeyframe(){
         val c=timeline.selected ?: return
+        if(c.kind != MediaKind.VIDEO && c.kind != MediaKind.IMAGE) return
         player.pause()
         val t=position
         if(!c.contains(t)){ message="Move the playhead inside this clip"; return }
-        val added=ClipTools.near(c,t)==null
+        val old=ClipTools.near(c,t)
         commitEdit(Timeline(timeline.clips.map { if(it.id==c.id) ClipTools.record(c,t,true) else it }))
-        message=if(added)"Keyframe added. Move the playhead and adjust the picture." else "Keyframe removed"
+        if(old!=null) chosenKeyframe=null
+        message=if(old==null)"Keyframe added. Tap its joystick to adjust." else "Keyframe removed"
+    }
+
+    /** Tapping a marker seeks that exact source time and selects it without toggling the clip off. */
+    internal fun selectKeyframe(clipId: String, sourceMs: Long) {
+        if (!loaded || busy != null || multiPick != null) return
+        val c=timeline.byId(clipId) ?: return
+        if (c.kind != MediaKind.VIDEO && c.kind != MediaKind.IMAGE) return
+        if (sourceMs !in c.sourceStartMs until c.sourceEndMs || Visual.parse(c.style).points.none { it.ms==sourceMs }) return
+        if (joystickEditing) endKeyframeJoystick()
+        player.pause()
+        if (!c.selected) commitEdit(TimelineOps.select(timeline,clipId),undoable=false)
+        chosenKeyframe=KeyframeSelection(clipId,sourceMs)
+        player.seekTo(c.timelineStartMs+sourceMs-c.sourceStartMs)
+    }
+
+    internal fun dismissKeyframeJoystick() {
+        if(joystickEditing) endKeyframeJoystick()
+        chosenKeyframe=null
+    }
+
+    internal fun beginKeyframeJoystick(key: KeyframeSelection) {
+        if (activeKeyframe!=key || busy!=null || multiPick!=null) return
+        val c=timeline.byId(key.clipId) ?: return
+        player.pause()
+        // Keep selection anchored to the point even if playback was moved between touch events.
+        val at=c.timelineStartMs+key.sourceMs-c.sourceStartMs
+        if(position!=at) player.seekTo(at)
+        dragOpen=false
+        joystickChanged=false
+        joystickEditing=true
+    }
+
+    internal fun moveKeyframeJoystick(key: KeyframeSelection, dx: Float, dy: Float, turn: Float=0f) {
+        if (!joystickEditing || activeKeyframe!=key || busy!=null || multiPick!=null) return
+        val c=timeline.byId(key.clipId) ?: return
+        val next=ClipTools.adjustKeyframe(c,key.sourceMs,dx,dy,turn)
+        if(next==c) return
+        // The first event creates the undo state; subsequent events are part of that same gesture.
+        commitEdit(Timeline(timeline.clips.map { if(it.id==c.id) next else it }), saveNow=false, undoable=!joystickChanged)
+        joystickChanged=true
+    }
+
+    internal fun endKeyframeJoystick() {
+        if (!joystickEditing) return
+        joystickEditing=false
+        if (joystickChanged) endGesture()
+        joystickChanged=false
+        dragOpen=false
     }
 
     private fun recordMotion(result:Timeline,id:String){
@@ -251,6 +313,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     fun undo() {
         if (busy != null || undoStack.isEmpty()) return
+        dismissKeyframeJoystick()
         multiPick = null
         redoStack.addLast(timeline)
         restore(undoStack.removeLast())
@@ -258,6 +321,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     fun redo() {
         if (busy != null || redoStack.isEmpty()) return
+        dismissKeyframeJoystick()
         multiPick = null
         undoStack.addLast(timeline)
         restore(redoStack.removeLast())
@@ -286,6 +350,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     }
 
     fun select(id: String?) {
+        dismissKeyframeJoystick()
         // while picking, a tap ticks / unticks a clip (any track) instead
         if (multiPick != null) {
             if (id != null) {

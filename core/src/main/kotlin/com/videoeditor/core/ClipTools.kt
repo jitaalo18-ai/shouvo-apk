@@ -43,6 +43,19 @@ object ClipTools {
         return p.copy(style=v.copy(points=points.sortedBy { it.ms }).encode())
     }
 
+    /** Edits exactly one existing source-relative keyframe, never another nearby point. */
+    fun adjustKeyframe(c: Clip, sourceMs: Long, dx: Float, dy: Float, turn: Float = 0f): Clip {
+        if (c.kind != MediaKind.VIDEO && c.kind != MediaKind.IMAGE) return c
+        if (sourceMs !in c.sourceStartMs until c.sourceEndMs || !dx.isFinite() || !dy.isFinite() || !turn.isFinite()) return c
+        val v = Visual.parse(c.style)
+        val point = v.points.firstOrNull { it.ms == sourceMs } ?: return c
+        val next = point.copy(x=(point.x+dx).coerceIn(0f,1f), y=(point.y+dy).coerceIn(0f,1f),
+            angle=TimelineOps.normalizeAngle(point.angle+turn))
+        if (next == point) return c
+        return c.copy(posX=next.x, posY=next.y, scale=next.scale, rotation=next.angle,
+            style=v.copy(points=v.points.map { if (it.ms==sourceMs) next else it }).encode())
+    }
+
     fun mute(c:Clip):Clip {
         if(!c.isAudible)return c
         val a=c.audio
@@ -68,3 +81,4 @@ internal fun Clip.rebaseImage(offset:Long):Clip {
     if(v.points.isEmpty())return this
     return copy(style=v.copy(points=v.points.map { it.copy(ms=it.ms-offset) }).encode())
 }
+

@@ -1134,3 +1134,34 @@ class AlignTests {
         assertEquals(0.5f, Framing.snap(raw, 16f / 9f, 9f / 16f, toleranceX = 0.035f).state.x, 0f)
     }
 }
+
+
+class KeyframeJoystickTests {
+    @Test fun movesOnlyExactExistingKeyAndInterpolates() {
+        val first=MotionPoint(500L,.5f,.5f,.4f,0f)
+        val second=MotionPoint(3500L,.5f,.5f,.4f,0f)
+        val c=video("main",6000L).copy(style=Visual(points=listOf(first,second),mirror=true).encode())
+        val moved=ClipTools.adjustKeyframe(c,500L,.25f,-.1f)
+        val v=Visual.parse(moved.style)
+        assertEquals(first.copy(x=.75f,y=.4f),v.points[0])
+        assertEquals(second,v.points[1]); assertTrue(v.mirror)
+        assertEquals(.625f,ClipTools.pose(moved,2000L).posX,.0001f)
+        assertEquals(.45f,ClipTools.pose(moved,2000L).posY,.0001f)
+        assertEquals(c.durationMs,moved.durationMs)
+        assertEquals(c,ClipTools.adjustKeyframe(c,510L,.1f,.1f))
+        assertEquals(c,ClipTools.adjustKeyframe(c,500L,Float.NaN,0f))
+    }
+    @Test fun imageDirectionClampsAndRotationPreservesPositionAndScale() {
+        val pt=MotionPoint(1000,.5f,.5f,.6f,170f)
+        val c=video("still",5000).copy(kind=MediaKind.IMAGE,track=Track.OVERLAY,style=Visual(points=listOf(pt)).encode())
+        val moved=ClipTools.adjustKeyframe(c,1000,2f,-2f)
+        val turned=ClipTools.adjustKeyframe(moved,1000,0f,0f,30f)
+        val p=Visual.parse(turned.style).points.single()
+        assertEquals(1f,p.x,0f);assertEquals(0f,p.y,0f);assertEquals(.6f,p.scale,0f)
+        assertEquals(-160f,p.angle,.001f)
+        assertEquals(c,ClipTools.adjustKeyframe(c,5000,0f,0f,30f))
+        assertEquals(c.copy(kind=MediaKind.AUDIO),ClipTools.adjustKeyframe(c.copy(kind=MediaKind.AUDIO),1000,.1f,.1f))
+        val trimmed=c.copy(sourceStartMs=1500)
+        assertEquals(trimmed,ClipTools.adjustKeyframe(trimmed,1000,.1f,.1f))
+    }
+}

@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -60,6 +61,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
@@ -87,9 +93,11 @@ import com.videoeditor.core.MediaKind
 import com.videoeditor.core.Timeline
 import com.videoeditor.core.TimelineOps
 import com.videoeditor.core.Track
+import com.videoeditor.core.Visual
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.abs
 
 private val RULER_HEIGHT = 26.dp
 private val THUMB_HEIGHT = 56.dp
@@ -161,6 +169,13 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
     val rows = remember(timeline) { layerRows(timeline) }
     var showLayers by remember { mutableStateOf(false) }
     val selectedId = timeline.selected?.id
+    val playhead by ctl.player.positionMs.collectAsState()
+    val playing by ctl.player.isPlaying.collectAsState()
+    val activeKey = ctl.activeKeyframe?.takeIf { key ->
+        val c=timeline.byId(key.clipId)
+        c!=null && !playing && ctl.multiPick==null && ctl.busy==null &&
+            abs(playhead-(c.timelineStartMs+key.sourceMs-c.sourceStartMs))<=40L
+    }
     LaunchedEffect(selectedId) {
         if (selectedId != null) {
             val index = rows.indexOfFirst { row -> row.any { it.value.id == selectedId } }
@@ -300,13 +315,27 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
             Spacer(Modifier.width(half))
         }
 
-        // Keep both shortcuts out of the scrollable content, even near the end of a clip.
-        Column(
-            Modifier.offset(x = half + 8.dp, y = 8.dp + RULER_HEIGHT + LANE_GAP),
-            verticalArrangement = Arrangement.spacedBy(LANE_GAP),
-        ) {
-            TimelineAddButton("Add video", "addVideo", ctl::openTimelineVideo)
-            TimelineAddButton("Add audio", "addAudio", ctl::openTimelineAudio)
+        // A selected keyframe is aligned to the fixed playhead. Use the reserved shortcut area
+        // for its pad, not an obstructing overlay on the video preview or a clipped track row.
+        if (activeKey == null) {
+            Column(
+                Modifier.offset(x = half + 8.dp, y = 8.dp + RULER_HEIGHT + LANE_GAP),
+                verticalArrangement = Arrangement.spacedBy(LANE_GAP),
+            ) {
+                TimelineAddButton("Add video", "addVideo", ctl::openTimelineVideo)
+                TimelineAddButton("Add audio", "addAudio", ctl::openTimelineAudio)
+            }
+        } else {
+            var rotate by remember(activeKey) { mutableStateOf(false) }
+            KeyframeJoystickPad(ctl,activeKey,rotate,
+                Modifier.align(Alignment.TopCenter).offset(y=8.dp+RULER_HEIGHT+LANE_GAP).zIndex(5f))
+            Column(Modifier.offset(x=half+38.dp,y=8.dp+RULER_HEIGHT+LANE_GAP).zIndex(5f),
+                verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Text(if(rotate) "Rotate · 2D" else "Move · X/Y",color=Accent,fontSize=11.sp,fontWeight=FontWeight.Bold,
+                    modifier=Modifier.clip(RoundedCornerShape(6.dp)).background(Panel).testTag("keyframeMode").clickable { rotate=!rotate }.padding(6.dp))
+                Text("Done", color=Color.White,fontSize=11.sp, modifier=Modifier.clip(RoundedCornerShape(6.dp)).background(Panel)
+                    .testTag("keyframeDone").clickable { ctl.dismissKeyframeJoystick() }.padding(6.dp))
+            }
         }
 
         // playhead
@@ -543,7 +572,7 @@ private fun MainClipView(ctl: EditorController, clip: Clip, pxPerMs: Float, visi
                 )
             }
         }
-        KeyMarkers(clip,pxPerMs,Modifier.matchParentSize())
+        KeyMarkers(ctl,clip,pxPerMs,Modifier.matchParentSize().zIndex(3f))
         if (clip.selected) {
             // Trim handles: drag the left / right handle to hide or bring back the start / end.
             val current by rememberUpdatedState(clip)
@@ -777,7 +806,7 @@ private fun ChipView(
             )
         } else {
             ThumbStrip(clip, pxPerMs, laneHeight, visible)
-            KeyMarkers(clip,pxPerMs,Modifier.matchParentSize())
+            KeyMarkers(ctl,clip,pxPerMs,Modifier.matchParentSize().zIndex(3f))
         }
         if (picked) {
             Box(Modifier.matchParentSize().background(Accent.copy(alpha = 0.35f)))
@@ -851,19 +880,107 @@ private fun TrimHandle(
     }
 }
 
+/** Small clickable joysticks at each actual keyframe timestamp. */
 @Composable
-private fun KeyMarkers(c:Clip,pxPerMs:Float,modifier:Modifier){
-    if(!c.selected)return
-    val keys=remember(c.style){com.videoeditor.core.Visual.parse(c.style).points}
-    if(keys.isNotEmpty())Canvas(modifier){
-        val r=5.dp.toPx()
-        for(k in keys)if(k.ms in c.sourceStartMs until c.sourceEndMs){
-            val x=((k.ms-c.sourceStartMs)*pxPerMs).coerceIn(0f,size.width)
-            val y=size.height/2
-            val path=androidx.compose.ui.graphics.Path().apply {
-                moveTo(x,y-r);lineTo(x+r,y);lineTo(x,y+r);lineTo(x-r,y);close()
+private fun KeyMarkers(ctl:EditorController,c:Clip,pxPerMs:Float,modifier:Modifier){
+    if(c.kind!=MediaKind.VIDEO && c.kind!=MediaKind.IMAGE || ctl.multiPick!=null)return
+    val keys=remember(c.style,c.sourceStartMs,c.sourceEndMs){Visual.parse(c.style).points.filter { it.ms in c.sourceStartMs until c.sourceEndMs }}
+    // Source range can change after trimming even if the persisted style is unchanged.
+    val inRange=keys.filter { it.ms in c.sourceStartMs until c.sourceEndMs }
+    if(inRange.isEmpty())return
+    val density=LocalDensity.current
+    val selected=ctl.activeKeyframe
+    BoxWithConstraints(modifier){
+        val markerWidth=minOf(maxWidth,26.dp)
+        val widthPx=with(density){maxWidth.toPx()}
+        val hitPx=with(density){markerWidth.toPx()}
+        for(point in inRange)key(point.ms){
+            val x=((point.ms-c.sourceStartMs)*pxPerMs).coerceIn(0f,widthPx)
+            val left=(x-hitPx/2).coerceIn(0f,(widthPx-hitPx).coerceAtLeast(0f))
+            val active=selected==KeyframeSelection(c.id,point.ms)
+            val time=c.timelineStartMs+point.ms-c.sourceStartMs
+            Canvas(Modifier.align(Alignment.TopStart).offset{IntOffset(left.roundToInt(),0)}
+                .width(markerWidth).height(23.dp).zIndex(if(active)3f else 1f)
+                .testTag("keyframeMarker_${c.id}_${point.ms}")
+                .semantics { contentDescription="Keyframe joystick at ${formatTime(time)}";stateDescription=if(active)"Selected" else "Not selected" }
+                .clickable(enabled=ctl.busy==null){ctl.selectKeyframe(c.id,point.ms)}){
+                val centerX=(x-left).coerceIn(2.dp.toPx(),(size.width-2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
+                val r=minOf(4.8.dp.toPx(),size.width/3f)
+                val cy=size.height/2f
+                if(active)drawCircle(Accent.copy(alpha=.3f),r*1.9f,Offset(centerX,cy))
+                drawLine(Color(0xFFFDD65B),Offset(centerX,cy-r),Offset(centerX,cy+r*1.25f),2.dp.toPx())
+                drawOval(Color(0xFFFFD54F),Offset(centerX-r,cy+r*.65f),Size(r*2,r*.8f))
+                drawCircle(if(active)Accent else Color(0xFFF24C48),r,Offset(centerX,cy-r*.75f))
+                drawCircle(Color.White.copy(alpha=.8f),r*.32f,Offset(centerX-r*.3f,cy-r))
             }
-            drawPath(path,Color(0xFFFFD54F))
         }
+    }
+}
+
+/** Directional touch pad: relative drag events adjust only the selected key. */
+@Composable
+private fun KeyframeJoystickPad(ctl:EditorController,selection:KeyframeSelection,rotate:Boolean,modifier:Modifier){
+    var knob by remember(selection){mutableStateOf(Offset.Zero)}
+    val rotateNow by rememberUpdatedState(rotate)
+    Canvas(modifier.size(64.dp).testTag("keyframeJoystickPad")
+        .semantics { contentDescription="Keyframe joystick";stateDescription=if(rotate)"Rotate" else "Move" }
+        .pointerInput(selection){
+            awaitEachGesture {
+                val down=awaitFirstDown(requireUnconsumed=false)
+                down.consume()
+                val radius=size.width*.31f
+                val center=Offset(size.width*.5f,size.height*.46f)
+                var previous=down.position
+                var moved=false
+                fun adjust(delta:Offset){
+                    if(rotateNow) ctl.moveKeyframeJoystick(selection,0f,0f,(delta.x+delta.y)/radius*24f)
+                    else ctl.moveKeyframeJoystick(selection,delta.x/radius*.16f,delta.y/radius*.16f)
+                }
+                ctl.beginKeyframeJoystick(selection)
+                try {
+                    while(true){
+                        val event=awaitPointerEvent()
+                        val change=event.changes.firstOrNull{it.id==down.id} ?: break
+                        if(!change.pressed){
+                            // A tap on a direction nudges the key; a centre tap simply selects it.
+                            if(!moved){
+                                val direction=down.position-center
+                                if(direction.getDistance()>radius*.36f)adjust(direction*0.17f)
+                            }
+                            change.consume()
+                            break
+                        }
+                        val delta=change.position-previous
+                        if(!moved && (change.position-down.position).getDistance()>viewConfiguration.touchSlop*.5f)moved=true
+                        if(moved){
+                            adjust(delta)
+                            val raw=change.position-down.position
+                            knob=if(raw.getDistance()>radius)raw*(radius/raw.getDistance()) else raw
+                            change.consume()
+                        }
+                        previous=change.position
+                    }
+                }finally{
+                    knob=Offset.Zero
+                    ctl.endKeyframeJoystick()
+                }
+            }
+        }){
+        val cx=size.width/2f
+        val cy=size.height*.46f
+        val center=Offset(cx,cy)
+        val radius=size.width*.4f
+        val base=Offset(cx,size.height*.84f)
+        drawCircle(Color(0xEE20242C),radius,center)
+        drawCircle(Accent.copy(alpha=.8f),radius,center,style=Stroke(1.5.dp.toPx()))
+        for(dir in listOf(Offset(0f,-1f),Offset(1f,0f),Offset(0f,1f),Offset(-1f,0f))){
+            val end=center+dir*radius*.85f
+            drawCircle(Color.LightGray,1.6.dp.toPx(),end)
+        }
+        drawOval(Color(0xFF151719),Offset(cx-radius*.58f,base.y-3.dp.toPx()),Size(radius*1.16f,7.dp.toPx()))
+        val point=center+knob*.72f
+        drawLine(Color(0xFFB0B6BF),base,point,5.dp.toPx())
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFFF9892),Color(0xFFE63A35),Color(0xFF8F1517)),center=point-Offset(4.dp.toPx(),4.dp.toPx()),radius=15.dp.toPx()),11.dp.toPx(),point)
+        drawCircle(Color.White.copy(alpha=.4f),3.dp.toPx(),point-Offset(3.dp.toPx(),4.dp.toPx()))
     }
 }
