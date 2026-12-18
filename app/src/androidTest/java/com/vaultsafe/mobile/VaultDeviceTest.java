@@ -30,7 +30,7 @@ public class VaultDeviceTest {
     }
     @Test public void folderRoundTripAndGallery()throws Exception {
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertTrue(Environment.isExternalStorageManager());
+        assertTrue("All-files access not granted to target UID",Environment.isExternalStorageManager());
         File folder=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),"VaultSafe-test-"+System.nanoTime());
         assertTrue(folder.mkdirs());File picture=new File(folder,"sample.jpg");
         Bitmap bm=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888);bm.eraseColor(0xffaabbcc);try(FileOutputStream out=new FileOutputStream(picture)){assertTrue(bm.compress(Bitmap.CompressFormat.JPEG,95,out));}bm.recycle();
