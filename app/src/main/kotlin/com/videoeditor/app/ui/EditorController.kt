@@ -159,10 +159,10 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         joystickEditing=true
     }
 
-    internal fun moveKeyframeJoystick(key: KeyframeSelection, dx: Float, dy: Float, turn: Float=0f) {
+    internal fun moveKeyframeJoystick(key: KeyframeSelection, dx: Float, dy: Float) {
         if (!joystickEditing || activeKeyframe!=key || busy!=null || multiPick!=null) return
         val c=timeline.byId(key.clipId) ?: return
-        val next=ClipTools.adjustKeyframe(c,key.sourceMs,dx,dy,turn)
+        val next=ClipTools.adjustKeyframe(c,key.sourceMs,dx,dy)
         if(next==c) return
         // The first event creates the undo state; subsequent events are part of that same gesture.
         commitEdit(Timeline(timeline.clips.map { if(it.id==c.id) next else it }), saveNow=false, undoable=!joystickChanged)

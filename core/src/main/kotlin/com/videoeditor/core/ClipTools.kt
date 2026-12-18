@@ -44,13 +44,12 @@ object ClipTools {
     }
 
     /** Edits exactly one existing source-relative keyframe, never another nearby point. */
-    fun adjustKeyframe(c: Clip, sourceMs: Long, dx: Float, dy: Float, turn: Float = 0f): Clip {
+    fun adjustKeyframe(c: Clip, sourceMs: Long, dx: Float, dy: Float): Clip {
         if (c.kind != MediaKind.VIDEO && c.kind != MediaKind.IMAGE) return c
-        if (sourceMs !in c.sourceStartMs until c.sourceEndMs || !dx.isFinite() || !dy.isFinite() || !turn.isFinite()) return c
+        if (sourceMs !in c.sourceStartMs until c.sourceEndMs || !dx.isFinite() || !dy.isFinite()) return c
         val v = Visual.parse(c.style)
         val point = v.points.firstOrNull { it.ms == sourceMs } ?: return c
-        val next = point.copy(x=(point.x+dx).coerceIn(0f,1f), y=(point.y+dy).coerceIn(0f,1f),
-            angle=TimelineOps.normalizeAngle(point.angle+turn))
+        val next = point.copy(x=(point.x+dx).coerceIn(0f,1f), y=(point.y+dy).coerceIn(0f,1f))
         if (next == point) return c
         return c.copy(posX=next.x, posY=next.y, scale=next.scale, rotation=next.angle,
             style=v.copy(points=v.points.map { if (it.ms==sourceMs) next else it }).encode())

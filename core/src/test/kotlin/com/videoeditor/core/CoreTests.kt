@@ -1151,15 +1151,14 @@ class KeyframeJoystickTests {
         assertEquals(c,ClipTools.adjustKeyframe(c,510L,.1f,.1f))
         assertEquals(c,ClipTools.adjustKeyframe(c,500L,Float.NaN,0f))
     }
-    @Test fun imageDirectionClampsAndRotationPreservesPositionAndScale() {
+    @Test fun imageDirectionClampsWhilePreservingRotationAndScale() {
         val pt=MotionPoint(1000,.5f,.5f,.6f,170f)
         val c=video("still",5000).copy(kind=MediaKind.IMAGE,track=Track.OVERLAY,style=Visual(points=listOf(pt)).encode())
         val moved=ClipTools.adjustKeyframe(c,1000,2f,-2f)
-        val turned=ClipTools.adjustKeyframe(moved,1000,0f,0f,30f)
-        val p=Visual.parse(turned.style).points.single()
+        val p=Visual.parse(moved.style).points.single()
         assertEquals(1f,p.x,0f);assertEquals(0f,p.y,0f);assertEquals(.6f,p.scale,0f)
-        assertEquals(-160f,p.angle,.001f)
-        assertEquals(c,ClipTools.adjustKeyframe(c,5000,0f,0f,30f))
+        assertEquals(170f,p.angle,.001f)
+        assertEquals(c,ClipTools.adjustKeyframe(c,5000,.1f,.1f))
         assertEquals(c.copy(kind=MediaKind.AUDIO),ClipTools.adjustKeyframe(c.copy(kind=MediaKind.AUDIO),1000,.1f,.1f))
         val trimmed=c.copy(sourceStartMs=1500)
         assertEquals(trimmed,ClipTools.adjustKeyframe(trimmed,1000,.1f,.1f))

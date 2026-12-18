@@ -326,13 +326,12 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
                 TimelineAddButton("Add audio", "addAudio", ctl::openTimelineAudio)
             }
         } else {
-            var rotate by remember(activeKey) { mutableStateOf(false) }
-            KeyframeJoystickPad(ctl,activeKey,rotate,
+            KeyframeJoystickPad(ctl,activeKey,
                 Modifier.align(Alignment.TopCenter).offset(y=8.dp+RULER_HEIGHT+LANE_GAP).zIndex(5f))
             Column(Modifier.offset(x=half+38.dp,y=8.dp+RULER_HEIGHT+LANE_GAP).zIndex(5f),
                 verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(if(rotate) "Rotate · 2D" else "Move · X/Y",color=Accent,fontSize=11.sp,fontWeight=FontWeight.Bold,
-                    modifier=Modifier.clip(RoundedCornerShape(6.dp)).background(Panel).testTag("keyframeMode").clickable { rotate=!rotate }.padding(6.dp))
+                Text("Drag to move",color=Accent,fontSize=11.sp,fontWeight=FontWeight.Bold,
+                    modifier=Modifier.padding(6.dp))
                 Text("Done", color=Color.White,fontSize=11.sp, modifier=Modifier.clip(RoundedCornerShape(6.dp)).background(Panel)
                     .testTag("keyframeDone").clickable { ctl.dismissKeyframeJoystick() }.padding(6.dp))
             }
@@ -919,11 +918,10 @@ private fun KeyMarkers(ctl:EditorController,c:Clip,pxPerMs:Float,modifier:Modifi
 
 /** Directional touch pad: relative drag events adjust only the selected key. */
 @Composable
-private fun KeyframeJoystickPad(ctl:EditorController,selection:KeyframeSelection,rotate:Boolean,modifier:Modifier){
+private fun KeyframeJoystickPad(ctl:EditorController,selection:KeyframeSelection,modifier:Modifier){
     var knob by remember(selection){mutableStateOf(Offset.Zero)}
-    val rotateNow by rememberUpdatedState(rotate)
     Canvas(modifier.size(64.dp).testTag("keyframeJoystickPad")
-        .semantics { contentDescription="Keyframe joystick";stateDescription=if(rotate)"Rotate" else "Move" }
+        .semantics { contentDescription="Keyframe joystick";stateDescription="Move" }
         .pointerInput(selection){
             awaitEachGesture {
                 val down=awaitFirstDown(requireUnconsumed=false)
@@ -933,8 +931,7 @@ private fun KeyframeJoystickPad(ctl:EditorController,selection:KeyframeSelection
                 var previous=down.position
                 var moved=false
                 fun adjust(delta:Offset){
-                    if(rotateNow) ctl.moveKeyframeJoystick(selection,0f,0f,(delta.x+delta.y)/radius*24f)
-                    else ctl.moveKeyframeJoystick(selection,delta.x/radius*.16f,delta.y/radius*.16f)
+                    ctl.moveKeyframeJoystick(selection,delta.x/radius*.16f,delta.y/radius*.16f)
                 }
                 ctl.beginKeyframeJoystick(selection)
                 try {

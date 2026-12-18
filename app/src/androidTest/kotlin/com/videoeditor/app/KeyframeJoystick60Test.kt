@@ -63,16 +63,12 @@ class KeyframeJoystick60Test {
         val up=point(main,2200)
         move(0f,.28f);assertTrue(point(main,2200).y>up.y+.04f)
         assertEquals(other,point(main,8200));assertEquals(original.scale,point(main,2200).scale,0f)
-        val beforeTurn=point(main,2200)
-        rule.onNodeWithTag("keyframeMode").performClick()
-        move(.28f,0f)
-        val turned=point(main,2200)
-        assertTrue(turned.angle>beforeTurn.angle+4f)
-        assertEquals(beforeTurn.x,turned.x,0f);assertEquals(beforeTurn.y,turned.y,0f)
+        val afterMove=point(main,2200)
+        assertEquals(original.angle,afterMove.angle,0f)
         rule.runOnIdle {ctl.undo()}
-        assertEquals(beforeTurn,point(main,2200))
+        assertEquals(up,point(main,2200))
         rule.runOnIdle {ctl.redo()}
-        assertEquals(turned,point(main,2200))
+        assertEquals(afterMove,point(main,2200))
         assertEquals(other,point(main,8200)); assertEquals(main.durationMs,ctl.timeline.durationMs)
 
         // Test a real saved still image overlay as well as the main video.
@@ -103,6 +99,6 @@ class KeyframeJoystick60Test {
         rule.onNodeWithTag("addVideo").assertIsDisplayed()
         img.delete()
         still.libraryItemId?.let { runBlocking { app.library.remove(it) } }
-        Report.note("V0.60 joystick: real main video and still image markers, exact key selection, four directions, 2D rotate, other keys preserved, undo/redo, exit restores Add buttons")
+        Report.note("V0.60 joystick: real main video and still image markers, exact key selection, four directions, angle/scale and other keys preserved, undo/redo, exit restores Add buttons")
     }
 }

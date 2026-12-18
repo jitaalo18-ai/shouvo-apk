@@ -6,4 +6,4 @@ Before delivery: run core JVM tests, build the actual APK and test APK, and run 
 
 V0.59: Search results of media kind VIDEO must split the main timeline at the playhead and insert between the original pieces. Search audio stays on SFX/music tracks, still images stay on overlays. Delete is pinned at the front of the selected-clip tool bar. Project title opens the same aspect ratio setting used by preview and export.
 
-V0.60: Keep V0.59 behavior; each visual clip keyframe exposes a selectable joystick marker. Moving the joystick updates just that exact keyframe, preserving other motion points, timeline ranges, and scale. Test on both still images and videos, including undo/reopen and direction changes.
+V0.60: Keep V0.59 behavior; each visual clip keyframe exposes a selectable joystick marker. Moving the joystick updates just that exact keyframe, preserving other motion points, timeline ranges, rotation, and scale. The owner confirmed Move/Pan only; do not add a separate joystick rotation mode. Test on both still images and videos, including undo/reopen and direction changes.
