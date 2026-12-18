@@ -11,6 +11,7 @@ import com.videoeditor.core.Track
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -18,6 +19,14 @@ import java.nio.ByteOrder
 
 class MediaSearch58Test {
     @get:Rule val rule = createComposeRule()
+    private val fixtureIds = mutableListOf<Long>()
+
+    // Each suite shares the emulator database. Remove only this test’s imported media,
+    // even on assertion failure, so subsequent library tests see their own inventory.
+    @After fun removeFixtures() = runBlocking {
+        val app = Fixtures.target.applicationContext as App
+        fixtureIds.forEach { app.library.remove(it) }
+    }
 
     private fun addAudio(app: App, kind: LibraryKind, name: String): LibraryItemEntity = runBlocking {
         val file = app.library.newFile(kind, "wav")
@@ -29,14 +38,14 @@ class MediaSearch58Test {
         repeat(samples) { data.putShort((2500*kotlin.math.sin(it*0.11)).toInt().toShort()) }
         file.writeBytes(data.array())
         assertTrue(app.library.addFile(kind,name,file,"audio/wav"))
-        app.library.observe(kind).first().first { it.name == name }
+        app.library.observe(kind).first().first { it.name == name }.also { fixtureIds.add(it.id) }
     }
 
     private fun addVideo(app: App, kind: LibraryKind, name: String): LibraryItemEntity = runBlocking {
         val file=app.library.newFile(kind,"mp4")
         Fixtures.file("portrait_test.mp4").copyTo(file,overwrite=true)
         assertTrue(app.library.addFile(kind,name,file,"video/mp4"))
-        app.library.observe(kind).first().first { it.name == name }
+        app.library.observe(kind).first().first { it.name == name }.also { fixtureIds.add(it.id) }
     }
 
     @Test fun searchActualFilesPreviewHoldInsertAndLiveInventory() {
