@@ -96,6 +96,23 @@ class TimelineEditTests {
         assertContiguous(out)
     }
 
+    @Test fun insertMainKeepsOtherTracksAndSourceRanges() {
+        val base = video("a", 12_000).copy(sourceStartMs = 2_000L, sourceEndMs = 10_000L)
+        val sfx = video("sound", 1_000).copy(track = Track.SFX, kind = MediaKind.AUDIO, timelineStartMs = 4_000L)
+        val overlay = video("overlay", 2_000).copy(track = Track.OVERLAY, timelineStartMs = 6_000L)
+        var t = TimelineOps.appendMain(Timeline(), listOf(base))
+        t = TimelineOps.addClip(TimelineOps.addClip(t, sfx), overlay)
+        val out = TimelineOps.insertMainAt(t, 3_000L, video("fx",2_000), { "right" })
+        assertEquals(listOf("a", "fx", "right"),out.main.map { it.id })
+        assertEquals(5_000L,out.byId("a")!!.sourceEndMs)
+        assertEquals(5_000L,out.byId("right")!!.sourceStartMs)
+        assertEquals(10_000L,out.byId("right")!!.sourceEndMs)
+        assertEquals(t.track(Track.SFX),out.track(Track.SFX))
+        assertEquals(t.track(Track.OVERLAY),out.track(Track.OVERLAY))
+        assertEquals(10_000L,out.durationMs)
+        assertContiguous(out)
+    }
+
     @Test fun insertAtStartAndEnd() {
         val t = TimelineOps.appendMain(Timeline(), listOf(video("a", 10_000)))
         assertEquals(listOf("fx", "a"), TimelineOps.insertMainAt(t, 0, video("fx", 2_000), { "x" }).main.map { it.id })

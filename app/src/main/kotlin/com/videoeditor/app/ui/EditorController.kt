@@ -442,21 +442,26 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             return
         }
         if (insertOnMain && (kind == LibraryKind.VIDEO_FX || kind == LibraryKind.TRENDING) && info.kind == MediaKind.VIDEO) {
-            player.pause()
-            val anchor = (insertAnchor ?: position).coerceIn(0L, timeline.durationMs)
-            val clip = clipFrom(info, Track.MAIN, libraryItemId = item.id)
-            val next = TimelineOps.select(TimelineOps.insertMainAt(timeline, anchor, clip, ::newClipId), clip.id)
-            commitEdit(next)
-            player.seekTo(next.byId(clip.id)!!.timelineStartMs)
+            insertMainLibraryVideo(item, info, insertAnchor ?: position)
             library = null
-            message = "Video inserted on main timeline. Undo to restore."
             return
         }
         insertFreeLibraryItem(kind, item, info, insertAnchor ?: position)
         library = null
     }
 
-    /** Global search always adds to a free track, never to Main, even after Main Insert mode. */
+    /** A single main-insertion path for Add video and global search; one undo restores both halves. */
+    private fun insertMainLibraryVideo(item: LibraryItemEntity, info: com.videoeditor.app.media.MediaInfo, at: Long) {
+        player.pause()
+        val anchor = at.coerceIn(0L, timeline.durationMs)
+        val clip = clipFrom(info, Track.MAIN, libraryItemId = item.id)
+        val next = TimelineOps.select(TimelineOps.insertMainAt(timeline, anchor, clip, ::newClipId), clip.id)
+        commitEdit(next)
+        player.seekTo(next.byId(clip.id)!!.timelineStartMs)
+        message = "Video inserted on main timeline. Undo to restore."
+    }
+
+    /** Search videos always split/insert on MAIN; still images and audio retain their own tracks. */
     fun insertSearchedMedia(item: LibraryItemEntity, anchorMs: Long): Boolean {
         if (!loaded || busy != null || multiPick != null) return false
         val kind = runCatching { LibraryKind.valueOf(item.kind) }.getOrNull() ?: return false
@@ -469,10 +474,14 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             message = "This media file is not playable."
             return false
         }
-        player.pause()
-        val anchor = anchorMs.coerceIn(0L, timeline.durationMs)
-        insertFreeLibraryItem(kind, item, info, anchor)
-        player.seekTo(anchor)
+        if (info.kind == MediaKind.VIDEO) {
+            insertMainLibraryVideo(item, info, anchorMs)
+        } else {
+            player.pause()
+            val anchor = anchorMs.coerceIn(0L, timeline.durationMs)
+            insertFreeLibraryItem(kind, item, info, anchor)
+            player.seekTo(anchor)
+        }
         return true
     }
 

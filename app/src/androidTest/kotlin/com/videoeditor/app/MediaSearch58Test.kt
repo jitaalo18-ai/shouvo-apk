@@ -1,6 +1,8 @@
 package com.videoeditor.app
 
 import androidx.compose.ui.test.*
+import android.graphics.Bitmap
+import com.videoeditor.core.MediaKind
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.videoeditor.app.data.LibraryItemEntity
 import com.videoeditor.app.data.LibraryKind
@@ -48,6 +50,16 @@ class MediaSearch58Test {
         app.library.observe(kind).first().first { it.name == name }.also { fixtureIds.add(it.id) }
     }
 
+    private fun addImage(app: App, name: String): LibraryItemEntity = runBlocking {
+        val file = app.library.newFile(LibraryKind.OVERLAYS, "png")
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.GREEN)
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        assertTrue(app.library.addFile(LibraryKind.OVERLAYS, name, file, "image/png"))
+        app.library.observe(LibraryKind.OVERLAYS).first().first { it.name == name }.also { fixtureIds.add(it.id) }
+    }
+
     @Test fun searchActualFilesPreviewHoldInsertAndLiveInventory() {
         val app = Fixtures.target.applicationContext as App
         val wash = addAudio(app,LibraryKind.SOUND_FX,"Wash 58")
@@ -56,14 +68,21 @@ class MediaSearch58Test {
         val video = addVideo(app,LibraryKind.VIDEO_FX,"Falcon B-roll 58")
         val trending = addVideo(app,LibraryKind.TRENDING,"Falcon B-roll 58")
         val deleted = addAudio(app,LibraryKind.SOUND_FX,"ZebraGone58")
+        val overlayVideo = addVideo(app,LibraryKind.OVERLAYS,"Overlay Movie 59")
+        val image = addImage(app,"Still Frame 59")
         val id = runBlocking { app.projects.create(listOf(Fixtures.info("speech_test.mp4"))) }
         rule.setContent { AppTheme { EditorScreen(app,id,{}) } }
         rule.waitUntil(30000) { EditorController.current?.projectId == id && EditorController.current?.loaded == true }
         val ctl = EditorController.current!!
         val original = ctl.timeline.main.map { it.copy(selected=false) }
         fun search(text: String, time: Long) {
+            // Let the previous dialog/window exit before opening another one.
+            rule.waitUntil(15000) { rule.onAllNodesWithTag("toolSearchInput").fetchSemanticsNodes().isEmpty() }
+            rule.mainClock.advanceTimeBy(350)
+            rule.waitForIdle()
             rule.runOnIdle { ctl.player.seekTo(time) }
-            rule.onNodeWithTag("toolSearchButton").performClick()
+            rule.onNodeWithTag("toolSearchButton").assertIsEnabled().performClick()
+            rule.waitUntil(15000) { rule.onAllNodesWithTag("toolSearchInput").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag("toolSearchInput").performTextInput(text)
         }
         fun result(item: LibraryItemEntity): SemanticsNodeInteraction {
@@ -86,7 +105,7 @@ class MediaSearch58Test {
         result(wash).performClick()
         rule.waitUntil(10000) { rule.onAllNodesWithContentDescription("Stop preview").fetchSemanticsNodes().isNotEmpty() }
         result(wash).performClick()
-        Shots.take("search58_wash")
+        Shots.take("search59_wash")
         result(wash).performTouchInput { longClick() }
         assertInsert(wash,Track.SFX,2400,1)
         rule.runOnIdle { ctl.undo() }
@@ -103,16 +122,76 @@ class MediaSearch58Test {
         rule.onNodeWithTag("mediaInsert_${song.id}").performClick()
         assertInsert(song,Track.MUSIC,4200,1)
 
-        // Global search video is always an overlay, not V0.57's separate Main Insert mode.
+        // Any saved VIDEO (including Trending and the Overlay folder) uses the same
+        // split-and-insert engine as Add video, independent of stale mode flags.
         rule.runOnIdle { ctl.openTimelineVideo() }
         rule.waitUntil(10000) { ctl.insertOnMain }
         rule.onNodeWithContentDescription("Close").performClick()
         search("falcon b-roll",5600)
         result(video)
         result(trending)
-        Shots.take("search58_video")
+        rule.onAllNodesWithText("Main timeline · Split & insert").assertCountEquals(2)
+        Shots.take("search59_video")
         result(video).performTouchInput { longClick() }
-        assertInsert(video,Track.OVERLAY,5600,1)
+        rule.runOnIdle {
+            val c = ctl.timeline.selected!!
+            assertEquals(video.id,c.libraryItemId!!)
+            assertEquals(Track.MAIN,c.track)
+            assertEquals(5600L,c.timelineStartMs)
+            val main = ctl.timeline.main
+            assertEquals(3,main.size)
+            assertEquals(original.first().sourceStartMs,main[0].sourceStartMs)
+            assertEquals(5600L,main[0].sourceEndMs)
+            assertEquals(5600L,main[2].sourceStartMs)
+            assertEquals(original.first().sourceEndMs,main[2].sourceEndMs)
+            assertEquals(c.timelineEndMs,main[2].timelineStartMs)
+            assertEquals(original.first().durationMs + c.durationMs,ctl.timeline.durationMs)
+            assertTrue(ctl.timeline.track(Track.OVERLAY).isEmpty())
+            assertEquals(listOf(2400L,3400L),ctl.timeline.track(Track.SFX).map { it.timelineStartMs })
+            assertEquals(4200L,ctl.timeline.track(Track.MUSIC).single().timelineStartMs)
+            ctl.undo()
+        }
+        rule.runOnIdle {
+            assertEquals(original,ctl.timeline.main.map { it.copy(selected=false) })
+            ctl.redo()
+            assertEquals(video.id,ctl.timeline.selected!!.libraryItemId!!)
+        }
+        // Delete is pinned at the front, including after a scroll of the other tools.
+        rule.onNodeWithTag("pinnedDelete").assertIsDisplayed()
+        Shots.take("search59_delete")
+        rule.onNodeWithTag("pinnedDelete").performClick()
+        rule.runOnIdle {
+            assertFalse(ctl.timeline.clips.any { it.libraryItemId==video.id })
+            assertEquals(original.first().durationMs,ctl.timeline.durationMs)
+            ctl.undo()
+            assertEquals(video.id,ctl.timeline.selected!!.libraryItemId!!)
+        }
+
+        // The plus action and other video categories also go to MAIN at boundaries.
+        search("falcon b-roll",0)
+        result(trending)
+        rule.onNodeWithTag("mediaInsert_${trending.id}").performClick()
+        rule.runOnIdle {
+            assertEquals(trending.id,ctl.timeline.main.first().libraryItemId!!)
+            assertEquals(0L,ctl.timeline.main.first().timelineStartMs)
+        }
+        val end = ctl.timeline.durationMs
+        search("overlay movie",end)
+        result(overlayVideo).performTouchInput { longClick() }
+        rule.runOnIdle {
+            assertEquals(overlayVideo.id,ctl.timeline.main.last().libraryItemId!!)
+            assertEquals(end,ctl.timeline.main.last().timelineStartMs)
+            assertTrue(ctl.timeline.track(Track.OVERLAY).isEmpty())
+        }
+        val mainAfterVideo = ctl.timeline.main.map { it.copy(selected=false) }
+        search("still frame",6800)
+        result(image).performTouchInput { longClick() }
+        rule.runOnIdle {
+            assertEquals(image.id,ctl.timeline.selected!!.libraryItemId!!)
+            assertEquals(Track.OVERLAY,ctl.timeline.selected!!.track)
+            assertEquals(MediaKind.IMAGE,ctl.timeline.selected!!.kind)
+            assertEquals(mainAfterVideo,ctl.timeline.main.map { it.copy(selected=false) })
+        }
 
         search("ZebraGone58",6800)
         result(deleted)
@@ -127,7 +206,7 @@ class MediaSearch58Test {
         rule.onNodeWithTag("toolSearchInput").performTextInput("new melody")
         result(song)
         rule.onNodeWithContentDescription("Close tool search").performClick()
-        rule.runOnIdle { assertEquals(5,ctl.timeline.clips.size) }
-        Report.note("Global media search: actual saved names, duplicate category results, preview, long-press Sound FX/Recent/Overlay, plus BG Music, undo/redo, live rename/delete passed")
+        rule.runOnIdle { assertEquals(9,ctl.timeline.clips.size) }
+        Report.note("V0.59 search: actual filenames, audio preview/insert, video splits MAIN, trending at start, overlay-folder video at end, still image OVERLAY, pinned delete, undo/redo and live rename/remove passed")
     }
 }

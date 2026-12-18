@@ -73,10 +73,11 @@ private fun LibraryKind.searchLabel(): String = when (this) {
     else -> title
 }
 
-private fun LibraryKind.searchTrackLabel(): String = when (this) {
-    LibraryKind.RECENT_MUSIC, LibraryKind.MUSIC -> "Music track"
-    LibraryKind.RECENT_SOUND, LibraryKind.SOUND_FX -> "Sound FX track"
-    else -> "Overlay track"
+private fun LibraryKind.searchTrackLabel(media: MediaKind): String = when {
+    media == MediaKind.VIDEO -> "Main timeline · Split & insert"
+    media == MediaKind.IMAGE -> "Overlay track"
+    this == LibraryKind.RECENT_MUSIC || this == LibraryKind.MUSIC -> "Music track"
+    else -> "Sound FX track"
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -293,7 +294,7 @@ private fun SearchMediaRow(
     }
     Row(
         Modifier.fillMaxWidth().testTag("mediaResult_${item.id}")
-            .combinedClickable(onClickLabel = "Preview ${item.name}", onLongClickLabel = "Add to ${kind.searchTrackLabel()}",
+            .combinedClickable(onClickLabel = "Preview ${item.name}", onLongClickLabel = "Add to ${kind.searchTrackLabel(media)}",
                 onClick = onPreview, onLongClick = onInsert)
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -321,11 +322,12 @@ private fun SearchMediaRow(
         Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
             Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
             Text(kind.searchLabel() + if(item.favourite) " · ★" else "", fontSize = 11.sp, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if(media == MediaKind.IMAGE) "Image · ${kind.searchTrackLabel()}" else "${formatTime(item.durationMs)} · ${kind.searchTrackLabel()}",
-                color = Color.LightGray, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if(media == MediaKind.IMAGE) "Image" else formatTime(item.durationMs),
+                color = Color.LightGray, fontSize = 10.sp, maxLines = 1)
+            Text(kind.searchTrackLabel(media), color = Color.LightGray, fontSize = 10.sp, maxLines = 2)
         }
         IconButton(onClick = onInsert, modifier = Modifier.testTag("mediaInsert_${item.id}")) {
-            Icon(Icons.Filled.Add, "Add ${item.name} to ${kind.searchTrackLabel()}", tint = Accent)
+            Icon(Icons.Filled.Add, "Add ${item.name} to ${kind.searchTrackLabel(media)}", tint = Accent)
         }
     }
 }

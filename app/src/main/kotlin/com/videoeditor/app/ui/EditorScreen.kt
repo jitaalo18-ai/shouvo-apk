@@ -58,6 +58,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Palette
@@ -340,15 +341,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Filled.Close, contentDescription = "Close project")
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("Nock Nock ${com.videoeditor.app.BuildConfig.VERSION_NAME}", color=Accent, fontWeight=FontWeight.Bold, fontSize=11.sp, lineHeight=14.sp, maxLines=1)
-                    Text(
-                        ctl.projectName, fontSize=14.sp, lineHeight=18.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                ProjectFormatMenu(ctl, Modifier.weight(1f))
                 IconButton(
                     onClick = { ctl.player.pause(); searchAnchorMs = ctl.player.positionMs.value; showToolSearch = true },
                     enabled = ctl.loaded && ctl.busy == null && ctl.multiPick == null,
@@ -492,6 +485,8 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                     IconButton(onClick={ctl.select(null)}) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,"Back",modifier=Modifier.size(30.dp))
                     }
+                    // Keep Delete pinned beside Back so horizontal scrolling never hides it.
+                    ToolButton(Icons.Filled.Delete,"Delete",modifier=Modifier.testTag("pinnedDelete")){ctl.deleteSelected()}
                     val main=selected.track==Track.MAIN
                     val overlay=selected.track==Track.OVERLAY
                     val scroll=key(selected.id){rememberScrollState()}
@@ -523,7 +518,6 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                         }
                         if(main) ToolButton(Icons.Filled.SwapHoriz,"Transition"){ctl.openTool("Transition")}
                         if(selected.isAudible) ToolButton(Icons.Filled.RecordVoiceOver,"Voice enhance"){ctl.openVoice()}
-                        ToolButton(Icons.Filled.Delete,"Delete"){ctl.deleteSelected()}
                         if(selected.isCompound) ToolButton(Icons.Filled.CallSplit,"Uncompound"){ctl.uncompoundSelected()}
                         ToolButton(Icons.Filled.MergeType,"Compound"){ctl.startCompound()}
                         ToolButton(Icons.Filled.ContentCopy,"Copy"){ctl.copySelected()}
@@ -664,36 +658,66 @@ private fun ResolutionMenu(ctl:EditorController){
 }
 
 @Composable
+private fun ProjectFormatMenu(ctl: EditorController, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = ctl.loaded && ctl.busy == null) { open = true }
+                .testTag("projectFormatButton").padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Nock Nock ${com.videoeditor.app.BuildConfig.VERSION_NAME}", color=Accent,
+                    fontWeight=FontWeight.Bold, fontSize=11.sp, lineHeight=14.sp, maxLines=1)
+                Text(ctl.projectName, fontSize=14.sp, lineHeight=18.sp, maxLines=1,
+                    overflow=TextOverflow.Ellipsis, fontWeight=FontWeight.SemiBold)
+            }
+            Icon(Icons.Filled.ArrowDropDown, contentDescription="Project aspect ratio", modifier=Modifier.size(16.dp))
+        }
+        FormatOptions(ctl, open, { open = false }, "projectFormat")
+    }
+}
+
+@Composable
 private fun FormatMenu(ctl: EditorController) {
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(Panel)
-                .clickable { open = true }
+            Modifier.clip(RoundedCornerShape(8.dp)).background(Panel)
+                .clickable { open = true }.testTag("formatButton")
                 .padding(start = 5.dp, end = 1.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(ctl.format.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change video format",modifier=Modifier.size(16.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (option in CanvasFormat.values()) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            option.label,
-                            fontWeight = if (option == ctl.format) FontWeight.Bold else FontWeight.Normal,
-                            color = if (option == ctl.format) Accent else Color.White,
-                        )
-                    },
-                    onClick = {
-                        open = false
-                        ctl.chooseFormat(option)
-                    },
-                )
-            }
+        FormatOptions(ctl, open, { open = false }, "format")
+    }
+}
+
+@Composable
+private fun FormatOptions(ctl: EditorController, open: Boolean, dismiss: () -> Unit, tagPrefix: String) {
+    DropdownMenu(expanded = open, onDismissRequest = dismiss) {
+        Text("Aspect ratio", color=Accent, fontSize=12.sp, fontWeight=FontWeight.SemiBold,
+            modifier=Modifier.padding(horizontal=14.dp, vertical=8.dp))
+        for (option in CanvasFormat.values()) {
+            val chosen = option == ctl.format
+            val ratio = option.ratio ?: ctl.timeline.main.firstOrNull()?.aspect ?: (16f / 9f)
+            val width = if (ratio >= 1f) 28.dp else 28.dp * ratio
+            val height = if (ratio <= 1f) 28.dp else 28.dp / ratio
+            DropdownMenuItem(
+                modifier = Modifier.testTag("${tagPrefix}_${option.name}"),
+                leadingIcon = {
+                    Box(Modifier.size(32.dp), contentAlignment=Alignment.Center) {
+                        Box(Modifier.size(width, height).border(1.5.dp, if(chosen) Accent else Color.LightGray, RoundedCornerShape(2.dp)))
+                    }
+                },
+                text = { Text(option.label, fontWeight=if(chosen) FontWeight.Bold else FontWeight.Normal,
+                    color=if(chosen) Accent else Color.White) },
+                trailingIcon = { if(chosen) Icon(Icons.Filled.Check, contentDescription="Selected", tint=Accent) },
+                onClick = { ctl.chooseFormat(option); dismiss() },
+            )
         }
     }
 }
@@ -782,9 +806,9 @@ private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
 }
 
 @Composable
-private fun ToolButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
+private fun ToolButton(icon: ImageVector, label: String, on: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        Modifier.width(when { label.length>10 -> 88.dp; label.length>7 -> 72.dp; else -> 60.dp }).clip(RoundedCornerShape(8.dp))
+        modifier.width(when { label.length>10 -> 88.dp; label.length>7 -> 72.dp; else -> 60.dp }).clip(RoundedCornerShape(8.dp))
             .background(if (on) Accent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp)
             .semantics { if (on) stateDescription = "On" },
