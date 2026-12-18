@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.videoeditor.app.data.LibraryKind
 import com.videoeditor.app.ui.EditorController
 import com.videoeditor.core.Track
+import com.videoeditor.core.TimelineOps
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -27,7 +28,7 @@ class TimelineVideoTest {
         rule.onAllNodes(hasText("Edited",substring=true))[0].performClick()
         rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
         val ctl=EditorController.current!!
-        val main=ctl.timeline.main
+        val original=ctl.timeline
         val video=rule.onNodeWithTag("addVideo")
         val audio=rule.onNodeWithTag("addAudio")
         fun checkButtons(){
@@ -37,6 +38,7 @@ class TimelineVideoTest {
             assertTrue(v.bottom<=a.top)
         }
         fun insert(time:Long,kind:LibraryKind){
+            val before=ctl.timeline
             rule.runOnIdle{ctl.player.seekTo(time)}
             checkButtons()
             video.performTouchInput{click()}
@@ -47,10 +49,14 @@ class TimelineVideoTest {
             rule.onNodeWithContentDescription(desc).performClick()
             rule.runOnIdle{
                 val c=ctl.timeline.selected!!
-                assertEquals(Track.OVERLAY,c.track)
+                assertEquals(Track.MAIN,c.track)
                 assertEquals(kind.name,c.name)
-                assertEquals(time,c.timelineStartMs)
-                assertEquals(main,ctl.timeline.main)
+                val expected=TimelineOps.insertMainAt(before,time,c) { "test-right" }
+                assertEquals(expected.main.map { Triple(it.sourceUri,it.sourceStartMs,it.sourceEndMs) },
+                    ctl.timeline.main.map { Triple(it.sourceUri,it.sourceStartMs,it.sourceEndMs) })
+                assertEquals(before.durationMs+c.durationMs,ctl.timeline.durationMs)
+                assertEquals(expected.main.first { it.id==c.id }.timelineStartMs,c.timelineStartMs)
+                assertTrue(ctl.timeline.track(Track.OVERLAY).isEmpty())
             }
             checkButtons()
         }
@@ -59,6 +65,11 @@ class TimelineVideoTest {
         Shots.take("videoAt119")
         insert(17500L,LibraryKind.TRENDING)
         insert(4200L,LibraryKind.VIDEO_FX)
+        val inserted=ctl.timeline
+        rule.runOnIdle { ctl.undo();ctl.undo();ctl.undo() }
+        rule.runOnIdle { assertEquals(original,ctl.timeline) }
+        rule.runOnIdle { ctl.redo();ctl.redo();ctl.redo() }
+        rule.runOnIdle { assertEquals(inserted,ctl.timeline) }
         audio.performTouchInput{click()}
         rule.onNodeWithTag("libraryTab_MUSIC").assertExists()
         rule.onNodeWithContentDescription("Close").performClick()
@@ -67,9 +78,9 @@ class TimelineVideoTest {
         video.performTouchInput{click()}
         rule.onNodeWithContentDescription("Close").performClick()
         rule.runOnIdle{
-            val times=ctl.timeline.track(Track.OVERLAY).map{it.timelineStartMs}
-            assertEquals(listOf(4200L,11900L,17500L),times)
-            Report.note("Video FX and Trending insertions: $times; main unchanged; audio opens; end cancel passed")
+            assertEquals(inserted,ctl.timeline)
+            assertTrue(ctl.timeline.track(Track.OVERLAY).isEmpty())
+            Report.note("Main track video insertion at playhead, undo/redo, audio opens and end cancel passed")
         }
     }
 }

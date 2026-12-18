@@ -76,6 +76,8 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         private set
     var message by mutableStateOf<String?>(null)
     private var insertAnchor: Long? = null
+    var insertOnMain by mutableStateOf(false)
+        private set
     private var lastAudio = LibraryKind.MUSIC
     var libraryNotice by mutableStateOf<String?>(null)
     private var currentLibrary by mutableStateOf<LibraryKind?>(null)
@@ -83,7 +85,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         get() = currentLibrary
         set(value) {
             if (value == LibraryKind.MUSIC || value == LibraryKind.SOUND_FX) lastAudio = value
-            if (value == null || value == LibraryKind.OVERLAYS) insertAnchor = null
+            if (value == null || value == LibraryKind.OVERLAYS) { insertAnchor = null; insertOnMain = false }
             if(currentLibrary!=value)libraryNotice=null
             currentLibrary = value
         }
@@ -125,12 +127,13 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     }
 
     fun openTimelineAudio() = openAtPlayhead(lastAudio)
-    fun openTimelineVideo() = openAtPlayhead(LibraryKind.VIDEO_FX)
+    fun openTimelineVideo() = openAtPlayhead(LibraryKind.VIDEO_FX, mainInsert = true)
 
-    private fun openAtPlayhead(kind: LibraryKind) {
+    private fun openAtPlayhead(kind: LibraryKind, mainInsert: Boolean = false) {
         if (busy != null || !loaded) return
         player.pause()
         insertAnchor = position
+        insertOnMain = mainInsert
         library = kind
     }
     var imageSearch by mutableStateOf(false)
@@ -431,11 +434,22 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         }
     }
 
-    /** Inserts a saved library item at the playhead: Video FX as an overlay, audio on its track. */
+    /** Timeline Add video inserts on MAIN. Ordinary Video FX/Recent/Overlay remain overlays. */
     fun insertFromLibrary(kind: LibraryKind, item: LibraryItemEntity) {
         val info = app.library.toMediaInfo(item)
         if (!app.library.file(item).exists()) {
             message = "The saved file is missing."
+            return
+        }
+        if (insertOnMain && (kind == LibraryKind.VIDEO_FX || kind == LibraryKind.TRENDING) && info.kind == MediaKind.VIDEO) {
+            player.pause()
+            val anchor = (insertAnchor ?: position).coerceIn(0L, timeline.durationMs)
+            val clip = clipFrom(info, Track.MAIN, libraryItemId = item.id)
+            val next = TimelineOps.select(TimelineOps.insertMainAt(timeline, anchor, clip, ::newClipId), clip.id)
+            commitEdit(next)
+            player.seekTo(next.byId(clip.id)!!.timelineStartMs)
+            library = null
+            message = "Video inserted on main timeline. Undo to restore."
             return
         }
         when (kind) {

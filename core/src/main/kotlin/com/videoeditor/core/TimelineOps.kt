@@ -148,9 +148,9 @@ object TimelineOps {
             timelineMs < target.timelineStartMs + MIN_SPLIT_MS -> main.add(idx, incoming)
             else -> {
                 val cut = target.timelineToSource(timelineMs)
-                main[idx] = target.withoutJoin().copy(sourceEndMs = cut)
+                main[idx] = target.withoutJoin().copy(sourceEndMs = cut, audio = target.audio.copy(fadeOutMs = 0))
                 main.add(idx + 1, incoming)
-                main.add(idx + 2, target.copy(id = newId(), sourceStartMs = cut, selected = false))
+                main.add(idx + 2, target.copy(id = newId(), sourceStartMs = cut, selected = false, audio = target.audio.copy(fadeInMs = 0)))
             }
         }
         return relay(main, others(t))

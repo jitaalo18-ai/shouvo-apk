@@ -72,10 +72,18 @@ class VideoImport56Test {
             rule.onNodeWithContentDescription("Insert video").performTouchInput {click()}
             rule.runOnIdle {
                 val added=ctl.timeline.selected!!
-                assertEquals(Track.OVERLAY,added.track)
+                assertEquals(if(recent) Track.OVERLAY else Track.MAIN,added.track)
                 assertEquals(ms,added.timelineStartMs)
                 assertEquals(item.id,added.libraryItemId!!)
-                assertEquals(1,ctl.timeline.main.size)
+                assertEquals(if(recent) 1 else 3,ctl.timeline.main.size)
+                if(!recent) {
+                    val main=ctl.timeline.main
+                    assertEquals(ms,main[0].sourceEndMs)
+                    assertEquals(added.id,main[1].id)
+                    assertEquals(ms,main[2].sourceStartMs)
+                    assertEquals(added.timelineEndMs,main[2].timelineStartMs)
+                    assertEquals(1,ctl.timeline.track(Track.OVERLAY).size)
+                }
             }
         }
         add(true)

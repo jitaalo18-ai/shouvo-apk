@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import com.videoeditor.core.ClipTools
+import com.videoeditor.core.EditorTool
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -230,6 +231,90 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
         ctl.appendMedia(uris)
     }
     var showStretch by remember { mutableStateOf(false) }
+    var showToolSearch by remember { mutableStateOf(false) }
+    fun searchableOverlay(): Clip? {
+        val selected = ctl.timeline.selected
+        return selected?.takeIf { it.track == Track.OVERLAY && !it.isCompound }
+            ?: ctl.timeline.track(Track.OVERLAY).filter { !it.isCompound && it.contains(ctl.player.positionMs.value) }.maxByOrNull { it.layer }
+    }
+    fun toolUnavailable(tool: EditorTool): String? {
+        val selected = ctl.timeline.selected
+        val main = selected?.track == Track.MAIN
+        val video = selected?.kind == MediaKind.VIDEO
+        val visual = selected?.let { it.track == Track.MAIN || it.track == Track.OVERLAY } == true
+        return when(tool) {
+            EditorTool.REMOVE_BG, EditorTool.RESTORE_BG -> {
+                val overlay = searchableOverlay()
+                if(overlay == null) "Select an overlay at the playhead first"
+                else {
+                    val removed = com.videoeditor.core.Visual.parse(overlay.style).matte.isNotEmpty()
+                    if(tool == EditorTool.RESTORE_BG && !removed) "No removed background to restore"
+                    else if(tool == EditorTool.REMOVE_BG && removed) "Background already removed; use Restore BG"
+                    else null
+                }
+            }
+            EditorTool.EXTRACT_AUDIO -> if(video && selected?.isAudible == true) null else "Select a video with audio"
+            EditorTool.MUTE -> if(selected?.isAudible == true && selected.audio.volume != 0f) null else "Select an audible clip"
+            EditorTool.UNMUTE -> if(selected?.isAudible == true && selected.audio.volume == 0f) null else "Select a muted clip"
+            EditorTool.KEYFRAME -> if(video || selected?.kind == MediaKind.IMAGE) null else "Select a video or image"
+            EditorTool.SPLIT, EditorTool.COPY, EditorTool.DUPLICATE, EditorTool.DELETE -> if(selected != null) null else "Select a clip first"
+            EditorTool.SPLIT_SCENES -> if(video) null else "Select a video first"
+            EditorTool.TRANSITION -> if(main) null else "Select a main clip first"
+            EditorTool.AUTO_CUT -> if(main && video) null else "Select a main video first"
+            EditorTool.VOICE_ENHANCE -> if(selected?.isAudible == true) null else "Select a clip with audio"
+            EditorTool.CROP, EditorTool.MIRROR -> if(visual && selected?.isCompound == false) null else "Select a video or image"
+            EditorTool.UNCOMPOUND -> if(selected?.isCompound == true) null else "Select a compound clip"
+            EditorTool.PASTE -> if(EditorController.clipboard != null) null else "Copy a clip first"
+            EditorTool.AUTO_DUCK -> if(selected?.track == Track.OVERLAY && video && selected.isAudible) null else "Select a video overlay with audio"
+            EditorTool.TEXT_STYLE, EditorTool.EDIT_TEXT -> if(selected?.kind == MediaKind.TEXT) null else "Select a text clip"
+            else -> null
+        }
+    }
+    fun executeTool(tool: EditorTool) {
+        if(toolUnavailable(tool) != null) return
+        showToolSearch = false
+        val selected = ctl.timeline.selected
+        when(tool) {
+            EditorTool.REMOVE_BG, EditorTool.RESTORE_BG -> {
+                val overlay = searchableOverlay() ?: return
+                if(selected?.id != overlay.id) ctl.select(overlay.id)
+                ctl.removeOverlayBg()
+            }
+            EditorTool.VIDEO_FX -> ctl.library = LibraryKind.VIDEO_FX
+            EditorTool.SOUND_FX -> ctl.library = LibraryKind.SOUND_FX
+            EditorTool.BG_MUSIC -> ctl.library = LibraryKind.MUSIC
+            EditorTool.ADD_VIDEO -> ctl.openTimelineVideo()
+            EditorTool.RECENT -> ctl.openRecent()
+            EditorTool.OVERLAY_FOLDER -> ctl.library = LibraryKind.OVERLAYS
+            EditorTool.IMAGE_SEARCH -> { ctl.player.pause(); ctl.imageSearch = true }
+            EditorTool.ADD_OVERLAY -> importOverlay()
+            EditorTool.CAPTIONS -> ctl.captionSheet = true
+            EditorTool.TEXT -> ctl.addText()
+            EditorTool.VOICE -> ctl.openTool("Voice")
+            EditorTool.ISOLATE_VOICE -> ctl.toggleIsolateVoice()
+            EditorTool.EXTRACT_AUDIO -> ctl.extractAudio()
+            EditorTool.MUTE, EditorTool.UNMUTE -> ctl.toggleMute()
+            EditorTool.KEYFRAME -> ctl.toggleKeyframe()
+            EditorTool.SPLIT -> ctl.split()
+            EditorTool.SPLIT_SCENES -> ctl.splitScenes()
+            EditorTool.TRANSITION -> ctl.openTool("Transition")
+            EditorTool.VOICE_ENHANCE -> ctl.openVoice()
+            EditorTool.GREEN_SCREEN -> if(selected?.track == Track.OVERLAY) ctl.openTool("Green screen") else greenPicker()
+            EditorTool.AUTO_CUT -> ctl.autoCut()
+            EditorTool.CROP -> ctl.openTool("Crop")
+            EditorTool.MIRROR -> ctl.mirrorSelected()
+            EditorTool.COMPOUND -> ctl.startCompound()
+            EditorTool.UNCOMPOUND -> ctl.uncompoundSelected()
+            EditorTool.COPY -> ctl.copySelected()
+            EditorTool.PASTE -> ctl.paste()
+            EditorTool.DUPLICATE -> ctl.duplicateSelected()
+            EditorTool.DELETE -> ctl.deleteSelected()
+            EditorTool.AUTO_DUCK -> ctl.toggleDucking()
+            EditorTool.TEXT_STYLE -> ctl.textStyleSheet = true
+            EditorTool.EDIT_TEXT -> ctl.editingTextId = selected?.id
+            EditorTool.WIDTH_HEIGHT -> showStretch = true
+        }
+    }
     // Status messages are shown as a small pill over the top of the preview. It does not take
     // touches and never covers the timeline, so gestures keep working while it is visible.
     var shownMessage by remember { mutableStateOf<String?>(null) }
@@ -263,8 +348,12 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                IconButton(onClick = { ctl.player.pause(); ctl.imageSearch = true }) {
-                    Icon(Icons.Filled.Search, contentDescription = "Search")
+                IconButton(
+                    onClick = { ctl.player.pause(); showToolSearch = true },
+                    enabled = ctl.loaded && ctl.busy == null && ctl.multiPick == null,
+                    modifier = Modifier.testTag("toolSearchButton"),
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = "Search tools")
                 }
                 ResolutionMenu(ctl)
                 Button(
@@ -477,6 +566,8 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
         }
     }
 
+    if (showToolSearch) ToolSearchDialog({ showToolSearch = false }, ::toolUnavailable, ::executeTool)
+
     ctl.autoCutReview?.let { review ->
         AutoCutSheet(ctl, review)
     }
@@ -495,6 +586,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             onAdd = { if(kind==LibraryKind.OVERLAYS) importOverlayLibrary() else chooseFiles(kind) },
             onVideoSource = { target, gallery -> chooseFiles(target,gallery) },
             importStatus = ctl.libraryNotice,
+            mainInsert = ctl.insertOnMain,
             onSearch = { ctl.imageSearch = true },
             onKindChange = { ctl.library = it },
             onInsert = { ctl.insertFromLibrary(LibraryKind.valueOf(it.kind), it) },

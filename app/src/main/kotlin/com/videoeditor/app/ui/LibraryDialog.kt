@@ -103,6 +103,7 @@ fun LibraryDialog(
     onKindChange: (LibraryKind) -> Unit = {},
     onVideoSource: ((LibraryKind,Boolean)->Unit)? = null,
     importStatus:String?=null,
+    mainInsert:Boolean=false,
 ) {
     val recentKinds=listOf(LibraryKind.RECENT_VIDEO, LibraryKind.RECENT_SOUND, LibraryKind.RECENT_MUSIC)
     val recent=kind in recentKinds
@@ -111,7 +112,7 @@ fun LibraryDialog(
         var selected by rememberSaveable(kind) { mutableStateOf(kind) }
         val active=if(recent) selected else kind
         androidx.compose.runtime.key(if(recent) active else null) {
-            LibraryContents(app, active, onDismiss, onAdd, onInsert, onSearch, recentKinds, onVideoSource, importStatus) { next ->
+            LibraryContents(app, active, onDismiss, onAdd, onInsert, onSearch, recentKinds, onVideoSource, importStatus, mainInsert) { next ->
                 if(recent) selected=next
                 onKindChange(next)
             }
@@ -123,7 +124,7 @@ fun LibraryDialog(
 private fun LibraryContents(
     app:App, kind:LibraryKind, onDismiss:()->Unit, onAdd:()->Unit,
     onInsert:(LibraryItemEntity)->Unit, onSearch:()->Unit,
-    recentKinds:List<LibraryKind>, onVideoSource:((LibraryKind,Boolean)->Unit)?, importStatus:String?, onKindChange:(LibraryKind)->Unit,
+    recentKinds:List<LibraryKind>, onVideoSource:((LibraryKind,Boolean)->Unit)?, importStatus:String?, mainInsert:Boolean, onKindChange:(LibraryKind)->Unit,
 ) {
     val recent=kind in recentKinds
     val scope = rememberCoroutineScope()
@@ -191,7 +192,7 @@ private fun LibraryContents(
         Surface(Modifier.fillMaxSize(), color = Bg) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if(recent) "Recent" else if(kind == LibraryKind.TRENDING) "Video FX" else if(kind == LibraryKind.MUSIC || kind == LibraryKind.SOUND_FX) "Add audio" else kind.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(if(mainInsert && videoLibrary) "Insert video" else if(recent) "Recent" else if(kind == LibraryKind.TRENDING) "Video FX" else if(kind == LibraryKind.MUSIC || kind == LibraryKind.SOUND_FX) "Add audio" else kind.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
                 }
                 if (kind == LibraryKind.MUSIC || kind == LibraryKind.SOUND_FX) {
