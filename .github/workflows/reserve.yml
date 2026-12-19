@@ -21,6 +21,7 @@ jobs:
           echo "53625dd52876ae419e48394dd3ac0846541a5eaf2a5ede378a6331fb09c409e9  Reserve30-v1.0.apk" | sha256sum -c -
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose Reserve30-v1.0.apk
+      - run: python3 -m pip install uiautomator2
       - name: Enable KVM
         run: sudo chmod 666 /dev/kvm
       - name: Run battery scenarios on API ${{ matrix.api }}
