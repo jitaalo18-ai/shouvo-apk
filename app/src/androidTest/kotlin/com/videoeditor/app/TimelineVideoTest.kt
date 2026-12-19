@@ -24,8 +24,9 @@ class TimelineVideoTest {
             }
             app.projects.create(listOf(Fixtures.info("speech_test.mp4")))
         }
-        rule.waitUntil(30000){rule.onAllNodes(hasText("Edited",substring=true)).fetchSemanticsNodes().isNotEmpty()}
-        rule.onAllNodes(hasText("Edited",substring=true))[0].performClick()
+        val projectName=runBlocking{app.projects.get(id)!!.name}
+        rule.waitUntil(30000){rule.onAllNodesWithText(projectName).fetchSemanticsNodes().isNotEmpty()}
+        rule.onNodeWithText(projectName).performClick()
         rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
         val ctl=EditorController.current!!
         val original=ctl.timeline
