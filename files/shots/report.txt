@@ -1,0 +1,8 @@
+V0.62: separate red and yellow cuts, audio, paired copies, unchanged timeline, select all and 31 collision-safe document exports checked
+V0.60 joystick: real main video and still image markers, exact key selection, four directions, angle/scale and other keys preserved, undo/redo, exit restores Add buttons
+V0.59 search: actual filenames, audio preview/insert, video splits MAIN, trending at start, overlay-folder video at end, still image OVERLAY, pinned delete, undo/redo and live rename/remove passed
+V0.59 project title: 16:9, 9:16, 1:1, export pixels, existing format button sync, preference persists and Original restored
+Recent Add Sound and Add Music: document import and both audio tracks passed
+Recent Gallery and timeline Files: both video contracts, provider copy, preview and insertion passed
+Pinned Add audio: 3s music at 5s, SFX at 15s, 8s, 15.5s; near-end tap passed
+Main track video insertion at playhead, undo/redo, audio opens and end cancel passed
