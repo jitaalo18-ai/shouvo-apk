@@ -80,6 +80,12 @@ class Review63Test {
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BUTTON_B)
         status("REVIEW")
         assertEquals(before,ctl.timeline)
+        rule.onNodeWithTag("reviewTrim").performClick()
+        rule.onNodeWithTag("cutRange").performTouchInput{
+            swipe(androidx.compose.ui.geometry.Offset(width*.04f,center.y),androidx.compose.ui.geometry.Offset(width*.31f,center.y),350)
+        }
+        rule.onNodeWithTag("cutApply").performClick()
+        assertEquals(before,ctl.timeline)
         rule.onNodeWithTag("reviewOK").performClick()
         rule.waitUntil(30000){ctl.timeline.byId(middle.id)==null}
         rule.runOnIdle{
@@ -89,6 +95,7 @@ class Review63Test {
             assertEquals(before.main.last().id,m.last().id)
             assertEquals("My Review",m[1].name)
             assertTrue(m[1].hasAudio)
+            assertTrue("Trim applied before replace",m[1].sourceStartMs>0)
             assertEquals(first.timelineEndMs,m[1].timelineStartMs)
             assertEquals(m[1].timelineEndMs,m.last().timelineStartMs)
             assertEquals(0,ctl.timeline.track(Track.OVERLAY).size)

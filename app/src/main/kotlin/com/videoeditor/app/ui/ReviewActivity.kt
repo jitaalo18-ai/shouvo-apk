@@ -44,8 +44,12 @@ import java.util.UUID
 
 @Composable
 internal fun rememberReviewLauncher(ctl:EditorController,app:App):(Clip)->Unit {
+    var cutStart by rememberSaveable { mutableLongStateOf(0) }
+    var cutEnd by rememberSaveable { mutableLongStateOf(0) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val launch=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+        cutStart=result.data?.getLongExtra("cutStart",0)?:0
+        cutEnd=result.data?.getLongExtra("cutEnd",0)?:0
         pending=if(result.resultCode==Activity.RESULT_OK)result.data?.getStringExtra("file") else null
     }
     LaunchedEffect(pending,ctl.loaded){
@@ -55,7 +59,7 @@ internal fun rememberReviewLauncher(ctl:EditorController,app:App):(Clip)->Unit {
         val target=file.nameWithoutExtension.substringBeforeLast('_')
         val info=withContext(Dispatchers.IO){runCatching{MediaProbe.probe(app,Uri.fromFile(file))}.getOrNull()}
         withContext(Dispatchers.Main.immediate) {
-            if(info==null || !ctl.acceptReview(target,info)) ctl.message="Clip unavailable. Timeline unchanged."
+            if(info==null || !ctl.acceptReview(target,info,cutStart,if(cutEnd>0)cutEnd else info.durationMs)) ctl.message="Clip unavailable. Timeline unchanged."
             pending=null
         }
     }
@@ -104,6 +108,9 @@ class ReviewActivity:ComponentActivity(){
     private val remote=ReviewRemote()
     private var stage by mutableStateOf(Stage.OPENING)
     private var note by mutableStateOf("")
+    private var cutStart by mutableLongStateOf(0)
+    private var cutEnd by mutableLongStateOf(0)
+    private var trimming by mutableStateOf(false)
     private var duration by mutableLongStateOf(0)
     private var settings by mutableStateOf(false)
     private var learn by mutableStateOf<Remote?>(null)
@@ -133,7 +140,7 @@ class ReviewActivity:ComponentActivity(){
         request()
     }
     private fun openCamera(){
-        stage=Stage.OPENING;note="";duration=0
+        stage=Stage.OPENING;note="";duration=0;cutStart=0;cutEnd=0;trimming=false
         val future=ProcessCameraProvider.getInstance(this)
         future.addListener({
             if(isFinishing || isDestroyed)return@addListener
@@ -173,7 +180,7 @@ class ReviewActivity:ComponentActivity(){
                             val info=withContext(Dispatchers.IO){runCatching{MediaProbe.probe(applicationContext,Uri.fromFile(f))}.getOrNull()}
                             if(info==null || info.durationMs<200 || !info.hasAudio)
                                 errorState("No usable video with audio. Please retry.")
-                            else {duration=info.durationMs;stage=Stage.REVIEW}
+                            else {duration=info.durationMs;cutEnd=duration;stage=Stage.REVIEW}
                         }
                     }
                 }
@@ -266,6 +273,17 @@ class ReviewActivity:ComponentActivity(){
         super.onDestroy()
     }
     @Composable private fun Screen(){
+        if(trimming) CutRange(Uri.fromFile(take!!).toString(),duration,cutStart,cutEnd,{trimming=false}){a,b->
+            cutStart=a;cutEnd=b;trimming=false;video?.seekTo(a.toInt())
+        }
+        LaunchedEffect(stage,cutStart,cutEnd,trimming){
+            while(stage==Stage.REVIEW && !trimming && (cutStart>0 || cutEnd<duration)){
+                delay(30)
+                val v=video ?: continue
+                if(v.isPlaying && v.currentPosition>=cutEnd){v.pause();v.seekTo(cutStart.toInt())}
+                else if(v.isPlaying && v.currentPosition<cutStart-120)v.seekTo(cutStart.toInt())
+            }
+        }
         var discard by remember {mutableStateOf(false)}
         fun back(){
             if(settings){learn=null;settings=false}
@@ -306,7 +324,7 @@ class ReviewActivity:ComponentActivity(){
                     TextButton({remote.toggle=0;remote.stop=0;learn=null;saveKeys()}){Text("Reset")}
                 }
             }else{
-                Text(stage.name+"  ·  "+formatTime(duration),color=if(stage==Stage.LIVE)Color(0xffff6767) else Accent,
+                Text(stage.name+"  ·  "+formatTime(if(stage==Stage.REVIEW)cutEnd-cutStart else duration),color=if(stage==Stage.LIVE)Color(0xffff6767) else Accent,
                     modifier=Modifier.padding(top=10.dp).testTag("reviewStatus"))
                 Text(if(note.isNotBlank())note else "Replace  ·  "+intent.getStringExtra("label").orEmpty(),
                     fontSize=13.sp,maxLines=2,modifier=Modifier.padding(vertical=6.dp))
@@ -315,11 +333,12 @@ class ReviewActivity:ComponentActivity(){
                         OutlinedButton({video?.stopPlayback();video=null;take?.delete();take=null;request()}){
                             Text(if(stage==Stage.ERROR)"Retry" else "Retake")
                         }
+                        if(stage==Stage.REVIEW) TextButton({video?.pause();trimming=true},Modifier.testTag("reviewTrim")){Text("Trim")}
                         if(stage==Stage.REVIEW)Button({
                             accepted=true
-                            setResult(Activity.RESULT_OK,Intent().putExtra("file",take!!.absolutePath))
+                            setResult(Activity.RESULT_OK,Intent().putExtra("file",take!!.absolutePath).putExtra("cutStart",cutStart).putExtra("cutEnd",cutEnd))
                             finish()
-                        },Modifier.testTag("reviewOK")){Text("OK · Replace")}
+                        },Modifier.testTag("reviewOK"),contentPadding=PaddingValues(horizontal=10.dp)){Text("OK · Replace",fontSize=12.sp)}
                     }else{
                         Button({toggle()},Modifier.testTag("reviewToggle"),enabled=stage in listOf(Stage.READY,Stage.LIVE,Stage.PAUSED)){
                             Text(when(stage){Stage.LIVE->"Pause";Stage.PAUSED->"Resume";else->"Record"})

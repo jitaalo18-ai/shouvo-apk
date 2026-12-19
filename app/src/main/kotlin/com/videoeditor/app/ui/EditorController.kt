@@ -344,6 +344,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         pendingSave?.cancel()
         pendingSave = scope.launch {
             delay(400)
+            if(liveTrimClipId!=null)return@launch
             dragOpen = false
             save()
         }
@@ -566,7 +567,8 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             }
             LibraryKind.RECENT_SOUND, LibraryKind.RECENT_MUSIC, LibraryKind.SOUND_FX, LibraryKind.MUSIC -> {
                 val track = if (kind == LibraryKind.SOUND_FX || kind == LibraryKind.RECENT_SOUND) Track.SFX else Track.MUSIC
-                val clip = clipFrom(info, track, timelineStartMs = anchor, libraryItemId = item.id)
+                val raw = clipFrom(info, track, timelineStartMs = anchor, libraryItemId = item.id)
+                val clip=if(track==Track.SFX)raw.copy(audio=raw.audio.copy(volume=2f)) else raw
                 commitEdit(TimelineOps.select(TimelineOps.addClip(timeline, clip), clip.id))
                 message = if (track == Track.SFX) "Sound FX added to timeline." else "BG Music added to timeline."
             }
@@ -761,6 +763,25 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
 
     private fun targets(excludeId: String) = Snap.targets(timeline, excludeId, position)
 
+    fun applyTrim(id:String,start:Long,end:Long){
+        val c=timeline.byId(id) ?: return
+        if(c.track!=Track.MAIN || c.kind!=MediaKind.VIDEO || start<0 || end>c.sourceDurationMs || end-start<100)return
+        player.pause()
+        dismissKeyframeJoystick()
+        commitEdit(TimelineOps.normalize(Timeline(timeline.clips.map {
+            if(it.id==id) it.copy(sourceStartMs=start,sourceEndMs=end) else it
+        })))
+        player.seekTo(c.timelineStartMs)
+    }
+    fun setClipZoom(id:String,percent:Int){
+        val c=timeline.byId(id)?:return
+        if(c.kind!=MediaKind.IMAGE && c.kind!=MediaKind.VIDEO)return
+        player.pause()
+        val style=Visual.parse(c.style).copy(zoomPercent=percent.coerceIn(-300,300)).encode()
+        commitEdit(Timeline(timeline.clips.map{if(it.id==id) it.copy(style=style) else it}))
+        player.seekTo(c.timelineStartMs)
+    }
+
     /** Trim handles of a main-track clip. The preview follows the edge being dragged. */
     fun trimMain(id: String, sourceStartMs: Long? = null, sourceEndMs: Long? = null, snapMs: Long = 0) {
         var end = sourceEndMs
@@ -775,6 +796,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
                 snapGuideMs = snapped.guideMs
             }
         }
+        if(before.kind==MediaKind.VIDEO && before.sourceDurationMs<100)return
         val t = TimelineOps.trimMain(timeline, id, sourceStartMs, end)
         commitEdit(t, saveNow = false)
         val after = t.byId(id) ?: return
@@ -812,6 +834,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     fun endGesture() {
         android.util.Log.d("NockNock", "endGesture edge=$trimEdgeTimelineMs live=$liveTrimClipId")
         snapGuideMs = null
+        dragOpen=false
         val edge = trimEdgeTimelineMs
         trimEdgeTimelineMs = null
         player.flush()
@@ -1095,11 +1118,12 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         multiPick = null
     }
 
-    fun acceptReview(target:String, info:com.videoeditor.app.media.MediaInfo):Boolean {
+    fun acceptReview(target:String, info:com.videoeditor.app.media.MediaInfo, start:Long=0, end:Long=info.durationMs):Boolean {
         val old=timeline.byId(target) ?: return false
         if(!loaded || busy!=null || old.track!=Track.MAIN || old.kind!=MediaKind.VIDEO ||
             info.kind!=MediaKind.VIDEO || info.durationMs<200 || !info.hasAudio) return false
-        val fresh=clipFrom(info,Track.MAIN,old.timelineStartMs).copy(name="My Review")
+        if(start<0 || end>info.durationMs || end-start<100)return false
+        val fresh=clipFrom(info,Track.MAIN,old.timelineStartMs).copy(name="My Review",sourceStartMs=start,sourceEndMs=end)
         val edited=TimelineOps.normalize(Timeline(timeline.clips.map { if(it.id==target) fresh else it }))
         player.pause()
         cancelPicking()

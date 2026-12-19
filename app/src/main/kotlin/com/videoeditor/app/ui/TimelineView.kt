@@ -48,6 +48,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -58,6 +59,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -218,7 +221,10 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
         }
     }
 
-    BoxWithConstraints(modifier.background(Bg).testTag("timeline").pointerInput(ctl.projectId) {
+    var root by remember { mutableStateOf(Offset.Zero) }
+    var mainY by remember { mutableStateOf<Float?>(null) }
+    var shift by remember { mutableStateOf(0f) }
+    BoxWithConstraints(modifier.onGloballyPositioned{root=it.positionInRoot()}.background(Bg).testTag("timeline").pointerInput(ctl.projectId) {
         // Initial pass intercepts two-finger movement before clip/trim/scroll handlers.
         // Leave all single-finger events untouched; after a pinch consume until BOTH lift.
         awaitPointerEventScope {
@@ -286,7 +292,9 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
                         }
                         item(key = "main") {
                             // main video track
-                            Row(Modifier.height(MAIN_HEIGHT)) {
+                            DisposableEffect(Unit){onDispose{mainY=null}}
+                            Row(Modifier.height(MAIN_HEIGHT).onGloballyPositioned{mainY=it.positionInRoot().y}
+                                .offset{IntOffset(shift.roundToInt(),0)}) {
                                 val pick = ctl.multiPick
                                 val range = ctl.pickRange
                                 timeline.main.forEachIndexed { index, clip ->
@@ -313,6 +321,36 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
                 }
             }
             Spacer(Modifier.width(half))
+        }
+
+        // Draw handles above the scrolling row so even the outer edges of the first/last clip receive touches.
+        val target=timeline.selected?.takeIf{it.track==Track.MAIN && ctl.multiPick==null}
+        val y=mainY
+        if(target!=null && y!=null && tracks.layoutInfo.visibleItemsInfo.any{it.key=="main"})key(target.id){
+            val x=viewportPx/2-scroll.value+target.timelineStartMs*pxPerMs+shift
+            val w=26.dp
+            val widthPx=with(density){w.toPx()}
+            val base=remember { longArrayOf(0,0) }
+            val top=(y-root.y).roundToInt()
+            fun finish(){shift=0f;ctl.endGesture()}
+            for(left in listOf(true,false))key(left){
+                val anchor=if(left)x-widthPx else x+target.durationMs*pxPerMs
+                TrimHandle(Modifier.offset{IntOffset(anchor.roundToInt(),top)}.height(MAIN_HEIGHT)
+                    .zIndex(4f).clip(RoundedCornerShape(5.dp)).testTag(if(left)"trimStart" else "trimEnd"),
+                    width=w,onEnd={finish()}){start,moved->
+                    if(start){
+                        ctl.player.pause()
+                        ctl.dismissKeyframeJoystick()
+                        base[0]=target.sourceStartMs
+                        base[1]=target.sourceEndMs
+                    }else{
+                        val delta=(moved/pxPerMs).toLong()
+                        if(left && target.kind!=MediaKind.IMAGE)ctl.trimMain(target.id,sourceStartMs=base[0]+delta)
+                        else ctl.trimMain(target.id,sourceEndMs=base[1]+(if(left)-delta else delta))
+                        if(left)shift=((base[1]-base[0])-(ctl.timeline.byId(target.id)?.durationMs?:target.durationMs))*pxPerMs
+                    }
+                }
+            }
         }
 
         // A selected keyframe is aligned to the fixed playhead. Use the reserved shortcut area
@@ -513,8 +551,7 @@ private fun MainClipView(ctl: EditorController, clip: Clip, pxPerMs: Float, visi
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val widthPx = clip.durationMs * pxPerMs
-    var handleBaseStart by remember { mutableStateOf(0L) }
-    var handleBaseEnd by remember { mutableStateOf(0L) }
+
 
     // The outer box is exactly the clip's time span. The trim handles of the selected clip sit just
     // outside it (as in Edits), so even a very short clip keeps two separate handles and its
@@ -585,37 +622,7 @@ private fun MainClipView(ctl: EditorController, clip: Clip, pxPerMs: Float, visi
         }
         KeyMarkers(ctl,clip,pxPerMs,Modifier.matchParentSize().zIndex(3f))
         if (clip.selected) {
-            // Trim handles: drag the left / right handle to hide or bring back the start / end.
-            val current by rememberUpdatedState(clip)
-            val scale by rememberUpdatedState(pxPerMs)
-            val snap by rememberUpdatedState(snapMs)
             Box(Modifier.matchParentSize().border(2.dp, Color.White, RoundedCornerShape(2.dp)))
-            TrimHandle(
-                Modifier.align(Alignment.CenterStart).offset(x = -HANDLE_WIDTH)
-                    .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp)).testTag("trimStart"),
-                onEnd = { ctl.endGesture() },
-            ) { start, movedPx ->
-                if (start) {
-                    handleBaseStart = current.sourceStartMs
-                    handleBaseEnd = current.sourceEndMs
-                } else {
-                    val deltaMs = (movedPx / scale).toLong()
-                    if (current.kind == MediaKind.IMAGE) ctl.trimMain(current.id, sourceEndMs = handleBaseEnd - deltaMs)
-                    else ctl.trimMain(current.id, sourceStartMs = handleBaseStart + deltaMs)
-                }
-            }
-            TrimHandle(
-                Modifier.align(Alignment.CenterEnd).offset(x = HANDLE_WIDTH)
-                    .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)).testTag("trimEnd"),
-                onEnd = { ctl.endGesture() },
-            ) { start, movedPx ->
-                if (start) {
-                    handleBaseStart = current.sourceStartMs
-                    handleBaseEnd = current.sourceEndMs
-                } else {
-                    ctl.trimMain(current.id, sourceEndMs = handleBaseEnd + (movedPx / scale).toLong(), snapMs = snap)
-                }
-            }
         }
     }
 }

@@ -297,12 +297,12 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
             videoEffects.add(fit)
             // Zoom / position chosen in the preview: scale around the centre, then move.
             val zoom = TimelineOps.mainZoom(c)
-            if (visual.points.isNotEmpty() || visual.mirror || zoom != 1f || c.posX != 0.5f || c.posY != 0.5f || c.rotation != 0f || c.stretchX != 1f || c.stretchY != 1f) {
+            if (visual.zoomPercent!=0 || visual.points.isNotEmpty() || visual.mirror || zoom != 1f || c.posX != 0.5f || c.posY != 0.5f || c.rotation != 0f || c.stretchX != 1f || c.stretchY != 1f) {
                 // The matrix works in frame coordinates that run -1..1 on both axes (y up), so the
                 // rotation is done in an aspect-corrected space to avoid skewing the picture.
                 val frameAspect = canvasW.toFloat() / canvasH
                 videoEffects.add(MatrixTransformation { us ->
-                val pose=ClipTools.pose(c,c.timelineStartMs+us/1000,visual.points)
+                val pose=ClipTools.rendered(c,c.timelineStartMs+us/1000,visual)
                 val z=TimelineOps.mainZoom(pose)
                 val matrix = Matrix()
                 matrix.postScale(z * c.stretchX * (if(visual.mirror) -1f else 1f), z * c.stretchY)
@@ -523,8 +523,8 @@ private class TimedOverlay(
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
-        if (!active(presentationTimeUs / 1000)) hidden else if(visual.points.isEmpty()) visible
-        else settings(ClipTools.pose(clip,presentationTimeUs/1000,visual.points))
+        if (!active(presentationTimeUs / 1000)) hidden else if(visual.points.isEmpty() && visual.zoomPercent==0) visible
+        else settings(ClipTools.rendered(clip,presentationTimeUs/1000,visual))
 
     override fun release() {
         try {

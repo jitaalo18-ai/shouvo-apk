@@ -30,8 +30,9 @@ class TimelineAudioTest {
             }
             app.projects.create(listOf(Fixtures.info("speech_test.mp4")))
         }
-        rule.waitUntil(30000){rule.onAllNodes(hasText("Edited",substring=true)).fetchSemanticsNodes().isNotEmpty()}
-        rule.onAllNodes(hasText("Edited",substring=true))[0].performClick()
+        val title=runBlocking{app.projects.get(id)!!.name}
+        rule.waitUntil(30000){rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()}
+        rule.onNodeWithText(title).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
         val ctl=EditorController.current!!
         val add=rule.onNodeWithTag("addAudio")
@@ -50,6 +51,7 @@ class TimelineAudioTest {
             rule.runOnIdle {
                 val c=ctl.timeline.selected!!
                 assertEquals(if(kind==LibraryKind.MUSIC)Track.MUSIC else Track.SFX,c.track)
+                assertEquals(if(kind==LibraryKind.MUSIC)1f else 2f,c.audio.volume,0f)
                 assertEquals(ms,c.timelineStartMs)
                 assertEquals(3000L,c.durationMs)
             }

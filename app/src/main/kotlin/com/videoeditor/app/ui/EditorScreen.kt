@@ -68,6 +68,8 @@ import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Opacity
@@ -496,7 +498,18 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             ToolButton(Icons.Filled.Edit,"Edit"){ctl.editingTextId=selected.id}
                             ToolButton(Icons.Filled.Palette,"Style"){ctl.textStyleSheet=true}
                         }
+                        var panel by remember(selected.id){ mutableStateOf("") }
+                        if(main && selected.kind==MediaKind.VIDEO){
+                            ToolButton(Icons.Filled.CompareArrows,"Trim",modifier=Modifier.testTag("openTrim")){ctl.player.pause();panel="trim"}
+                            if(panel=="trim") CutRange(selected.sourceUri,selected.sourceDurationMs,selected.sourceStartMs,selected.sourceEndMs,
+                                {panel=""}){a,b->ctl.applyTrim(selected.id,a,b);panel=""}
+                        }
                         ToolButton(Icons.Filled.ContentCut,"Split"){ctl.split()}
+                        if(selected.kind==MediaKind.VIDEO || selected.kind==MediaKind.IMAGE){
+                            val percent=com.videoeditor.core.Visual.parse(selected.style).zoomPercent
+                            ToolButton(Icons.Filled.ZoomIn,"Zoom",on=percent!=0,modifier=Modifier.testTag("openZoom")){ctl.player.pause();panel="zoom"}
+                            if(panel=="zoom") ClipZoom(percent,{panel=""}){ctl.setClipZoom(selected.id,it);panel=""}
+                        }
                         
                         if(overlay && selected.isAudible && selected.kind==MediaKind.VIDEO)
                             ToolButton(Icons.Filled.GraphicEq,"Auto Ducking",on=selected.audio.duckMain){ctl.toggleDucking()}
@@ -860,7 +873,7 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
         // `top` is the clip the user edits (a compound counts as one clip); `current` is what is
         // drawn: for a compound, the piece inside it that plays at this moment.
         val top = TimelineOps.locate(ctl.timeline, position)?.clip?.let { ClipTools.pose(it,position) }
-        val current = TimelineOps.locate(ctl.flat, position)?.clip?.let { ClipTools.pose(it,position) }
+        val current = TimelineOps.locate(ctl.flat, position)?.clip?.let { ClipTools.rendered(it,position) }
         val latest by rememberUpdatedState(top)
 
         // running state of the current framing gesture (unsnapped values) and the active guides
@@ -1018,7 +1031,7 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
                 for (clip in ordered) {
                     key(clip.id) {
                         if (position >= clip.timelineStartMs && position < clip.timelineEndMs && position < total) {
-                            OverlayView(ctl, ClipTools.pose(clip,position), canvasW, canvasH, canvasWPx, canvasHPx)
+                            OverlayView(ctl, ClipTools.pose(clip,position),position, canvasW, canvasH, canvasWPx, canvasHPx)
                         }
                     }
                 }
@@ -1080,7 +1093,7 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
 }
 
 @Composable
-private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH: Dp, canvasWPx: Float, canvasHPx: Float) {
+private fun OverlayView(ctl: EditorController, clip: Clip, position:Long, canvasW: Dp, canvasH: Dp, canvasWPx: Float, canvasHPx: Float) {
     val current by rememberUpdatedState(clip)
     val haptics = LocalHapticFeedback.current
     // a piece of a compound clip belongs to the compound: taps select the compound, and it is
@@ -1089,8 +1102,9 @@ private fun OverlayView(ctl: EditorController, clip: Clip, canvasW: Dp, canvasH:
     val isPiece = owner != clip.id
     val picked = ctl.multiPick?.contains(owner) == true
     val v=ctl.previewVisual(clip)
-    val w = canvasW * clip.scale * clip.stretchX * v.width
-    val h = canvasW * clip.scale / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * v.height
+    val animatedScale=clip.scale*ClipTools.zoomFactor(clip,position,v.zoomPercent)
+    val w = canvasW * animatedScale * clip.stretchX * v.width
+    val h = canvasW * animatedScale / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * v.height
     // Keep the texture within the canvas constraints. Scale the render AND its
     // pointer nodes together, otherwise large overlays lose their right/bottom hit area.
     val factor = maxOf(1f, w / canvasW, h / canvasH)

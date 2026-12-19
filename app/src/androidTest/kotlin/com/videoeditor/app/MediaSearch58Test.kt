@@ -97,6 +97,8 @@ class MediaSearch58Test {
         }
         fun assertInsert(item: LibraryItemEntity, track: Track, time: Long, count: Int) {
             rule.runOnIdle {
+                if(track==Track.SFX)assertEquals(2f,ctl.timeline.selected!!.audio.volume,0f)
+                if(track==Track.MUSIC)assertEquals(1f,ctl.timeline.selected!!.audio.volume,0f)
                 val c = ctl.timeline.selected!!
                 assertEquals(item.id,c.libraryItemId!!)
                 assertEquals(track,c.track)
