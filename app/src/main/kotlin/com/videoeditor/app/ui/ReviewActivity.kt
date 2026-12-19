@@ -127,7 +127,7 @@ class ReviewActivity:ComponentActivity(){
         preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER}
         remote.toggle=prefs.getInt("toggle",0);remote.stop=prefs.getInt("stop",0)
         updateKeys()
-        setContent { AppTheme { Screen() } }
+        setContent { AppTheme { Surface(color=Color(0xff101114),contentColor=Color.White){Screen()} } }
         request()
     }
     private fun openCamera(){

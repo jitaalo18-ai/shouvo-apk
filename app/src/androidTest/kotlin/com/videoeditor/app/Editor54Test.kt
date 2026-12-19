@@ -23,7 +23,7 @@ class Editor54Test {
         val id=runBlocking { app.projects.create(listOf(Fixtures.info("speech_test.mp4"))) }
         val title=runBlocking { app.projects.get(id)!!.name }
         rule.waitUntil(30000){rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()}
-        rule.onNodeWithText(title).performClick()
+        rule.onNodeWithText(title).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
         val ctl=EditorController.current!!
         fun tool(name:String){rule.onNodeWithText(name).performScrollTo().performClick()}

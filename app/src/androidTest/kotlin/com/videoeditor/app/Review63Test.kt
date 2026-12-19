@@ -44,6 +44,7 @@ class Review63Test {
         rule.onNodeWithTag("myReview").assertIsNotEnabled()
         rule.runOnIdle{ctl.togglePick(first.id)}
         val before=ctl.timeline
+        rule.onNodeWithTag("myReview").assertIsEnabled();Thread.sleep(800)
         Shots.take("review63_bar")
         rule.onNodeWithTag("myReview").performClick()
         status("READY")
