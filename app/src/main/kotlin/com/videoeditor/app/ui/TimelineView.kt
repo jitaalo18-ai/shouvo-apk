@@ -330,10 +330,22 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
                 Modifier.align(Alignment.TopCenter).offset(y=8.dp+RULER_HEIGHT+LANE_GAP).zIndex(5f))
             Column(Modifier.offset(x=half+38.dp,y=8.dp+RULER_HEIGHT+LANE_GAP).zIndex(5f),
                 verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text("Drag to move",color=Accent,fontSize=11.sp,fontWeight=FontWeight.Bold,
-                    modifier=Modifier.padding(6.dp))
+                val clip=timeline.byId(activeKey.clipId)!!
+                val points=Visual.parse(clip.style).points.filter { it.ms in clip.sourceStartMs until clip.sourceEndMs }
+                val current=points.indexOfFirst { it.ms==activeKey.sourceMs }
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    for(step in listOf(-1,1)){
+                        val target=points.getOrNull(current+step)
+                        val label=if(step<0)"Previous keyframe" else "Next keyframe"
+                        Text(if(step<0)"◀" else "▶",color=if(target!=null)Accent else Color.Gray,fontSize=14.sp,
+                            lineHeight=16.sp,modifier=Modifier.testTag(if(step<0)"prevKey" else "nextKey")
+                                .semantics { contentDescription=label }
+                                .clickable(enabled=target!=null){target?.let { ctl.selectKeyframe(clip.id,it.ms) }}
+                                .padding(horizontal=11.dp,vertical=5.dp))
+                    }
+                }
                 Text("Done", color=Color.White,fontSize=11.sp, modifier=Modifier.clip(RoundedCornerShape(6.dp)).background(Panel)
-                    .testTag("keyframeDone").clickable { ctl.dismissKeyframeJoystick() }.padding(6.dp))
+                    .testTag("keyframeDone").clickable { ctl.dismissKeyframeJoystick() }.padding(horizontal=18.dp,vertical=3.dp))
             }
         }
 
@@ -884,26 +896,29 @@ private fun TrimHandle(
 private fun KeyMarkers(ctl:EditorController,c:Clip,pxPerMs:Float,modifier:Modifier){
     if(c.kind!=MediaKind.VIDEO && c.kind!=MediaKind.IMAGE || ctl.multiPick!=null)return
     val keys=remember(c.style,c.sourceStartMs,c.sourceEndMs){Visual.parse(c.style).points.filter { it.ms in c.sourceStartMs until c.sourceEndMs }}
-    // Source range can change after trimming even if the persisted style is unchanged.
-    val inRange=keys.filter { it.ms in c.sourceStartMs until c.sourceEndMs }
-    if(inRange.isEmpty())return
+    if(keys.isEmpty())return
     val density=LocalDensity.current
     val selected=ctl.activeKeyframe
     BoxWithConstraints(modifier){
-        val markerWidth=minOf(maxWidth,26.dp)
-        val widthPx=with(density){maxWidth.toPx()}
-        val hitPx=with(density){markerWidth.toPx()}
-        for(point in inRange)key(point.ms){
-            val x=((point.ms-c.sourceStartMs)*pxPerMs).coerceIn(0f,widthPx)
-            val left=(x-hitPx/2).coerceIn(0f,(widthPx-hitPx).coerceAtLeast(0f))
+        val widthPx=constraints.maxWidth.toFloat()
+        val halfHit=with(density){13.dp.toPx()}
+        fun at(i:Int)=((keys[i].ms-c.sourceStartMs)*pxPerMs).coerceIn(0f,widthPx)
+        for((index,point) in keys.withIndex())key(point.ms){
+            val x=at(index)
+            // Neighbours share a rounded midpoint, even when both keys are close to trim handles.
+            val lower=if(index==0) 0f else (at(index-1)+x)/2f
+            val upper=if(index==keys.lastIndex) widthPx else (x+at(index+1))/2f
+            val left=maxOf(lower,x-halfHit).roundToInt()
+            val right=minOf(upper,x+halfHit).roundToInt()
+            val markerWidth=with(density){(right-left).coerceAtLeast(1).toDp()}
             val active=selected==KeyframeSelection(c.id,point.ms)
             val time=c.timelineStartMs+point.ms-c.sourceStartMs
-            Canvas(Modifier.align(Alignment.TopStart).offset{IntOffset(left.roundToInt(),0)}
+            Canvas(Modifier.align(Alignment.TopStart).offset{IntOffset(left,0)}
                 .width(markerWidth).height(23.dp).zIndex(if(active)3f else 1f)
                 .testTag("keyframeMarker_${c.id}_${point.ms}")
                 .semantics { contentDescription="Keyframe joystick at ${formatTime(time)}";stateDescription=if(active)"Selected" else "Not selected" }
                 .clickable(enabled=ctl.busy==null){ctl.selectKeyframe(c.id,point.ms)}){
-                val centerX=(x-left).coerceIn(2.dp.toPx(),(size.width-2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
+                val centerX=(x-left).coerceIn(size.width*.16f,size.width*.84f)
                 val r=minOf(4.8.dp.toPx(),size.width/3f)
                 val cy=size.height/2f
                 if(active)drawCircle(Accent.copy(alpha=.3f),r*1.9f,Offset(centerX,cy))

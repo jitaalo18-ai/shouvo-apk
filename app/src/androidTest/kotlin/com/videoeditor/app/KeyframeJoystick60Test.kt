@@ -33,7 +33,7 @@ class KeyframeJoystick60Test {
         fun choose(c:Clip,ms:Long) {
             val tag="keyframeMarker_${c.id}_$ms"
             rule.waitUntil(10000){rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
-            rule.onNodeWithTag(tag).assertIsDisplayed().performClick()
+            rule.onNodeWithTag(tag).assertIsDisplayed().performTouchInput { click(center) }
             rule.waitUntil(15000){rule.onAllNodesWithTag("keyframeJoystickPad").fetchSemanticsNodes().isNotEmpty()}
             rule.onNodeWithTag("keyframeJoystickPad").assertIsDisplayed()
             rule.runOnIdle {
@@ -87,6 +87,12 @@ class KeyframeJoystick60Test {
         val imageBefore=point(still,first)
         // Seek the key first so its very short clip is centered and its marker can be selected.
         rule.runOnIdle {ctl.player.seekTo(still.timelineStartMs+300)}
+        choose(still,first)
+        rule.onNodeWithTag("nextKey").performClick()
+        rule.waitUntil(10000){ctl.activeKeyframe?.sourceMs==last}
+        rule.onNodeWithTag("prevKey").performClick()
+        rule.waitUntil(10000){ctl.activeKeyframe?.sourceMs==first}
+        choose(still,last)
         choose(still,first)
         move(.24f,-.24f)
         val imageAfter=point(still,first)

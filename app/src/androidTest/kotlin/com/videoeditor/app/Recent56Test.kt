@@ -21,8 +21,9 @@ class Recent56Test {
         val sound=LibraryKind.RECENT_SOUND
         val music=LibraryKind.RECENT_MUSIC
         val id=runBlocking { app.projects.create(listOf(Fixtures.info("speech_test.mp4"))) }
-        rule.waitUntil(30000){rule.onAllNodes(hasText("Edited",substring=true)).fetchSemanticsNodes().isNotEmpty()}
-        rule.onAllNodes(hasText("Edited",substring=true))[0].performClick()
+        val title=runBlocking { app.projects.get(id)!!.name }
+        rule.waitUntil(30000){rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()}
+        rule.onNodeWithText(title).performClick()
         rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
         val ctl=EditorController.current!!
         fun open(ms:Long){
