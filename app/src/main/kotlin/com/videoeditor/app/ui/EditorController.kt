@@ -773,11 +773,11 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         })))
         player.seekTo(c.timelineStartMs)
     }
-    fun setClipZoom(id:String,percent:Int){
+    fun setClipZoom(id:String,start:Int,end:Int){
         val c=timeline.byId(id)?:return
         if(c.kind!=MediaKind.IMAGE && c.kind!=MediaKind.VIDEO)return
         player.pause()
-        val style=Visual.parse(c.style).copy(zoomPercent=percent.coerceIn(-300,300)).encode()
+        val style=Visual.parse(c.style).copy(zoomStart=start.coerceIn(1,400),zoomEnd=end.coerceIn(1,400)).encode()
         commitEdit(Timeline(timeline.clips.map{if(it.id==id) it.copy(style=style) else it}))
         player.seekTo(c.timelineStartMs)
     }

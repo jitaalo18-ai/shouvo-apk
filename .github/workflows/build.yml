@@ -64,7 +64,7 @@ jobs:
           name: apks
           path: app/build/outputs/apk
       - name: Fetch prior APK for upgrade test
-        if: startsWith(github.ref_name, 'smoke/studio-050-trim066')
+        if: startsWith(github.ref_name, 'smoke/studio-050-zoom067')
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}

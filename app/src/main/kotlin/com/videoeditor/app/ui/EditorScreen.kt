@@ -507,9 +507,9 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                         }
                         ToolButton(Icons.Filled.ContentCut,"Split"){ctl.split()}
                         if(selected.kind==MediaKind.VIDEO || selected.kind==MediaKind.IMAGE){
-                            val percent=com.videoeditor.core.Visual.parse(selected.style).zoomPercent
-                            ToolButton(Icons.Filled.ZoomIn,"Zoom",on=percent!=0,modifier=Modifier.testTag("openZoom")){ctl.player.pause();panel="zoom"}
-                            if(panel=="zoom") ClipZoom(percent,{panel=""}){ctl.setClipZoom(selected.id,it);panel=""}
+                            val zoomStyle=com.videoeditor.core.Visual.parse(selected.style)
+                            ToolButton(Icons.Filled.ZoomIn,"Zoom",on=zoomStyle.hasZoom,modifier=Modifier.testTag("openZoom")){ctl.player.pause();panel="zoom"}
+                            if(panel=="zoom") ClipZoom(zoomStyle.zoomStart,zoomStyle.zoomEnd,{panel=""}){start,end->ctl.setClipZoom(selected.id,start,end);panel=""}
                         }
                         
                         if(overlay && selected.isAudible && selected.kind==MediaKind.VIDEO)
@@ -896,13 +896,19 @@ private fun PreviewCanvas(ctl: EditorController, position: Long) {
             val v=ctl.previewVisual(c)
             val clipAspect = c.aspect.coerceAtLeast(0.01f)*v.width/v.height
             val fitW: Dp = if (clipAspect > aspect) canvasW else canvasH * clipAspect
-            val zoomed = fitW * TimelineOps.mainZoom(c)
-            val w = zoomed * c.stretchX
-            val h = zoomed / clipAspect * c.stretchY
+            // Keep the texture at its fitted size. Scaling its layer avoids layout
+            // clamping above 100% and keeps the pivot at the clip centre.
+            val w = fitW
+            val h = fitW / clipAspect
+            val zoom = TimelineOps.mainZoom(c)
             return Modifier
                 .offset(x = canvasW * c.posX - w / 2, y = canvasH * c.posY - h / 2)
                 .size(w, h)
-                .rotate(c.rotation)
+                .graphicsLayer {
+                    scaleX=zoom*c.stretchX
+                    scaleY=zoom*c.stretchY
+                    rotationZ=c.rotation
+                }
                 .sourceWindow(v)
         }
         val place: Modifier = if (current != null) placeFor(current) else Modifier
@@ -1102,7 +1108,7 @@ private fun OverlayView(ctl: EditorController, clip: Clip, position:Long, canvas
     val isPiece = owner != clip.id
     val picked = ctl.multiPick?.contains(owner) == true
     val v=ctl.previewVisual(clip)
-    val animatedScale=clip.scale*ClipTools.zoomFactor(clip,position,v.zoomPercent)
+    val animatedScale=clip.scale*ClipTools.zoomFactor(clip,position,v)
     val w = canvasW * animatedScale * clip.stretchX * v.width
     val h = canvasW * animatedScale / clip.aspect.coerceAtLeast(0.01f) * clip.stretchY * v.height
     // Keep the texture within the canvas constraints. Scale the render AND its

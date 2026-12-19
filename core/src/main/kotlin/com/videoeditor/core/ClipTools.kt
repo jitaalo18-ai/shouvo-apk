@@ -16,13 +16,13 @@ data class MotionPoint(val ms:Long,val x:Float,val y:Float,val scale:Float,val a
 
 object ClipTools {
     // Relative scale runs across the current cut. Pan and rotation remain independent.
-    fun zoomFactor(c:Clip,time:Long,percent:Int):Float {
+    fun zoomFactor(c:Clip,time:Long,v:Visual):Float {
         val f=((time-c.timelineStartMs).toFloat()/(c.durationMs-1).coerceAtLeast(1)).coerceIn(0f,1f)
-        return 1f+abs(percent)*.01f*(if(percent<0) 1f-f else f)
+        return (v.zoomStart+(v.zoomEnd-v.zoomStart)*f)/100f
     }
     fun rendered(c:Clip,time:Long,v:Visual=Visual.parse(c.style)):Clip {
         val base=pose(c,time,v.points)
-        return if(v.zoomPercent==0)base else base.copy(scale=base.scale*zoomFactor(c,time,v.zoomPercent))
+        return if(!v.hasZoom)base else base.copy(scale=base.scale*zoomFactor(c,time,v))
     }
 
     fun pose(c:Clip,time:Long,points:List<MotionPoint> = Visual.parse(c.style).points):Clip {

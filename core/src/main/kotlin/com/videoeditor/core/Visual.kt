@@ -6,22 +6,28 @@ import kotlin.math.*
 data class Visual(
     val width:Float=1f, val height:Float=1f, val x:Float=.5f, val y:Float=.5f,
     val mirror:Boolean=false, val key:Int=0, val strength:Float=.48f,
-    val feather:Float=.18f, val spill:Float=.8f, val transition:String="None", val ms:Int=600, val matte:String="", val points:List<MotionPoint> = emptyList(), val zoomPercent:Int=0
+    val feather:Float=.18f, val spill:Float=.8f, val transition:String="None", val ms:Int=600, val matte:String="", val points:List<MotionPoint> = emptyList(), 
+    val zoomStart:Int=100, val zoomEnd:Int=100
 ) {
+    val hasZoom get()=zoomStart!=100 || zoomEnd!=100
     val left get()=(1-width)*x
     val top get()=(1-height)*y
     val cropped get()=width<1f || height<1f
-    fun encode()=if(this==Visual()) "" else "V1|$width|$height|$x|$y|$mirror|$key|$strength|$feather|$spill|$transition|$ms|$matte" + (if(points.isEmpty() && zoomPercent==0) "" else "|" + points.joinToString(";"){ it.encode() }) + (if(zoomPercent==0) "" else "|$zoomPercent")
+    fun encode()=if(this==Visual()) "" else "V1|$width|$height|$x|$y|$mirror|$key|$strength|$feather|$spill|$transition|$ms|$matte" + (if(points.isEmpty() && !hasZoom) "" else "|" + points.joinToString(";"){ it.encode() }) + (if(!hasZoom) "" else "|0|$zoomStart|$zoomEnd")
     companion object {
         val names=listOf("None","Fade black","Flash","Zoom in","Zoom out","Punch","Shake","Spin left","Spin right","Slide left","Slide right","Slide up","Slide down","Whip left","Whip right","Shutter","Blinds","Iris","Glitch","Warm flash")
         fun parse(s:String):Visual {
             if(!s.startsWith("V1|")) return Visual()
 
             val a=s.split('|')
+            // Older projects stored the increase as a signed percentage in field 14.
+            val delta=a.getOrNull(14)?.toIntOrNull()?.coerceIn(-300,300) ?: 0
+            fun scale(i:Int,fallback:Int)=a.getOrNull(i)?.toIntOrNull()?.coerceIn(1,400) ?: fallback
             fun num(i:Int,def:Float,min:Float=0f)=a.getOrNull(i)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(min,1f) ?: def
             return Visual(num(1,1f,.1f),num(2,1f,.1f),num(3,.5f),num(4,.5f),a.getOrNull(5)=="true",
                 a.getOrNull(6)?.toIntOrNull() ?: 0,num(7,.48f),num(8,.18f),num(9,.8f),
-                a.getOrNull(10)?.takeIf { it in names } ?: "None",a.getOrNull(11)?.toIntOrNull()?.coerceIn(100,2000) ?: 600, a.getOrNull(12)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: "", if(a.size>13)MotionPoint.read(a[13]) else emptyList(),a.getOrNull(14)?.toIntOrNull()?.coerceIn(-300,300) ?: 0)
+                a.getOrNull(10)?.takeIf { it in names } ?: "None",a.getOrNull(11)?.toIntOrNull()?.coerceIn(100,2000) ?: 600, a.getOrNull(12)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: "", if(a.size>13)MotionPoint.read(a[13]) else emptyList(),
+                scale(15,100-minOf(0,delta)),scale(16,100+maxOf(0,delta)))
         }
     }
 }

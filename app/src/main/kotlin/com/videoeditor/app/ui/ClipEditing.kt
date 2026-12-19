@@ -95,26 +95,49 @@ private fun EditBox(title:String,cancel:()->Unit,body:@Composable ColumnScope.()
         }
     }
 }
-@Composable internal fun ClipZoom(current:Int,cancel:()->Unit,apply:(Int)->Unit){
-    var inward by remember{mutableStateOf(current>=0)}
-    var amount by remember{mutableIntStateOf(if(current==0)50 else abs(current))}
-    EditBox("Zoom",cancel){
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            FilterChip(inward,{inward=true},{Text("Zoom In")},Modifier.testTag("zoomIn"))
-            FilterChip(!inward,{inward=false},{Text("Zoom Out")},Modifier.testTag("zoomOut"))
+@Composable internal fun ClipZoom(initialStart:Int,initialEnd:Int,cancel:()->Unit,apply:(Int,Int)->Unit){
+    var start by remember{mutableIntStateOf(initialStart)}
+    var end by remember{mutableIntStateOf(initialEnd)}
+    var editingStart by remember{mutableStateOf(true)}
+    fun change(value:Int){if(editingStart)start=value else end=value}
+    fun direction(inward:Boolean){
+        if(start==end){
+            if(start<=350)end=start+50 else start=end-50
         }
-        Text(if(inward)"Scale   100% → ${100+amount}%" else "Scale   ${100+amount}% → 100%",fontSize=18.sp,color=Accent)
-        Text("Gradually over the entire clip",fontSize=13.sp)
-        Slider(amount.toFloat(),{amount=it.roundToInt()},valueRange=0f..300f,modifier=Modifier.testTag("zoomSlider"))
+        if((start<end)!=inward){val tmp=start;start=end;end=tmp}
+    }
+    EditBox("Zoom",cancel){
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FilterChip(start<end,{direction(true)},{Text("Zoom In")},Modifier.testTag("zoomIn"))
+            FilterChip(start>end,{direction(false)},{Text("Zoom Out")},Modifier.testTag("zoomOut"))
+        }
+        Text("Scale   $start% → $end%",fontSize=18.sp,color=Accent)
+        Text("Center · Gradual over the full clip",fontSize=13.sp)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            for(first in listOf(true,false)){
+                FilterChip(editingStart==first,{editingStart=first},{
+                    Column(Modifier.padding(vertical=6.dp)){
+                        Text(if(first)"Start Point" else "End Point",fontSize=13.sp)
+                        Text(if(first)"$start%" else "$end%",color=Accent,fontSize=18.sp)
+                    }
+                },Modifier.weight(1f).testTag(if(first)"zoomStart" else "zoomEnd"))
+            }
+        }
+        val amount=if(editingStart)start else end
+        Row(verticalAlignment=Alignment.CenterVertically){
+            TextButton({change(amount-1)},enabled=amount>1){Text("−",fontSize=20.sp)}
+            Slider(amount.toFloat(),{change(it.roundToInt())},valueRange=1f..400f,modifier=Modifier.weight(1f).testTag("zoomSlider"))
+            TextButton({change(amount+1)},enabled=amount<400){Text("+",fontSize=20.sp)}
+        }
         for(group in listOf(listOf(50,75,100),listOf(125,150))){
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                for(p in group) FilterChip(amount==p,{amount=p},{Text("$p%",fontSize=12.sp)},Modifier.testTag("zoom$p"))
+                for(p in group) FilterChip(amount==p,{change(p)},{Text("$p%",fontSize=12.sp)},Modifier.testTag("zoom$p"))
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             TextButton(cancel){Text("Cancel")}
-            TextButton({amount=0}){Text("Reset")}
-            Button({apply(if(inward)amount else -amount)},Modifier.testTag("zoomApply")){Text("Apply")}
+            TextButton({start=100;end=100;editingStart=true}){Text("Reset")}
+            Button({apply(start,end)},Modifier.testTag("zoomApply")){Text("Apply")}
         }
     }
 }
