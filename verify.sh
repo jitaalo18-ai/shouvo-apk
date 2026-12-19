@@ -15,7 +15,7 @@ adb logcat -b crash -d > crashes.txt
 cat crashes.txt
 grep -q 'Speech callback completion 13' report.txt
 grep -q 'INSTRUMENTATION_CODE: -1' report.txt
-for item in "Continuous mode through 60 seconds" "Repeated split phrase recovers" "Card opens voice" "Visible recognition feedback" "One tap voice from paused timer" "Exit releases microphone" Home Editor Back Save "Reader layout" "A play" "A pause" "Next line" "B restart" "Skip incorrect word" "Follow transcript" Exit; do grep -Fq "$item OK" report.txt; done
+for item in "Continuous mode through 60 seconds" "Repeated split phrase recovers 8" "Card opens voice" "Visible recognition feedback" "One tap voice from paused timer" "Exit releases microphone" Home Editor Back Save "Reader layout" "A play" "A pause" "Next line" "B restart" "Skip incorrect word" "Follow transcript" Exit; do grep -Fq "$item OK" report.txt; done
 adb shell am start -W -n bd.cue.follow/.Main
 sleep 2
 adb exec-out screencap -p > home.png
