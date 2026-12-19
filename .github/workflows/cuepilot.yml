@@ -7,4 +7,4 @@ jobs:
   packages:
     runs-on: ubuntu-latest
     steps:
-      - run: sdkmanager --list --channel=3 | grep -E 'system-images;android-(3[7-9]|[A-Z]|36\\.)|platforms;android-3[6-9]' | head -70
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list --channel=3 | grep -E 'system-images;android-(3[7-9]|[A-Z]|36\\.)|platforms;android-3[6-9]' | head -70
