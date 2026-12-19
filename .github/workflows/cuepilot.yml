@@ -1,0 +1,43 @@
+name: CuePilot Android device tests
+on:
+  push:
+    branches: ['cuepilot-1.0-android-checks']
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check exact binaries
+        run: |
+          sha256sum -c checksums.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose CuePilot.apk
+          "$signer" verify --verbose checks.apk
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash verify.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cuepilot-api-${{ matrix.api }}
+          path: |
+            report.txt
+            crashes.txt
+            home.png
+            CuePilot.apk
