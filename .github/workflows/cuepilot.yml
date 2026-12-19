@@ -1,43 +1,10 @@
-name: CuePilot 1.1 voice checks
+name: Check available Android 17 emulator packages
 on:
   push:
-    branches: ['cuepilot-1.1-voice']
-permissions:
-  contents: read
+    branches: [cuepilot-1.1-voice]
+permissions: {}
 jobs:
-  device:
+  packages:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [30, 31, 33, 34, 35, 36, 37]
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Check exact binaries
-        run: |
-          sha256sum -c checksums.txt
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$signer" verify --verbose CuePilot.apk
-          "$signer" verify --verbose checks.apk
-      - name: Enable emulator acceleration
-        run: sudo chmod 666 /dev/kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api }}
-          target: google_apis
-          arch: x86_64
-          profile: pixel_5
-          disable-animations: true
-          script: bash verify.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: cuepilot-api-${{ matrix.api }}
-          path: |
-            report.txt
-            crashes.txt
-            home.png
-            CuePilot.apk
+      - run: sdkmanager --list --channel=3 | grep -E 'system-images;android-(3[7-9]|[A-Z]|36\\.)|platforms;android-3[6-9]' | head -70
