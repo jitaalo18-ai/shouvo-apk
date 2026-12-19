@@ -52,10 +52,12 @@ internal fun rememberReviewLauncher(ctl:EditorController,app:App):(Clip)->Unit {
         val path=pending ?: return@LaunchedEffect
         if(!ctl.loaded)return@LaunchedEffect
         val file=File(path)
-        val target=file.nameWithoutExtension.substringBefore('_')
+        val target=file.nameWithoutExtension.substringBeforeLast('_')
         val info=withContext(Dispatchers.IO){runCatching{MediaProbe.probe(app,Uri.fromFile(file))}.getOrNull()}
-        if(info==null || !ctl.acceptReview(target,info)) ctl.message="Clip unavailable. Timeline unchanged."
-        pending=null
+        withContext(Dispatchers.Main.immediate) {
+            if(info==null || !ctl.acceptReview(target,info)) ctl.message="Clip unavailable. Timeline unchanged."
+            pending=null
+        }
     }
     return {clip->
         ctl.player.pause()
@@ -297,7 +299,7 @@ class ReviewActivity:ComponentActivity(){
             if(settings){
                 Text("Bluetooth remote",fontSize=18.sp,color=Accent)
                 Text("Pair in Android settings. Tap an action, then press a remote button or move the stick.",fontSize=13.sp)
-                Text(if(learn!=null)"Waiting for a button…" else keys,color=Accent,modifier=Modifier.testTag("bindings"))
+                Text(if(learn!=null && !keys.startsWith("Already"))"Waiting for a button…" else keys,color=Accent,modifier=Modifier.testTag("bindings"))
                 Row{
                     TextButton({learn=Remote.TOGGLE},Modifier.testTag("bindToggle")){Text("Record / Pause")}
                     TextButton({learn=Remote.STOP}){Text("Stop")}
