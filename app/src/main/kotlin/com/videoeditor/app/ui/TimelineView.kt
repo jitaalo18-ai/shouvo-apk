@@ -326,8 +326,9 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
         // Draw handles above the scrolling row so even the outer edges of the first/last clip receive touches.
         val target=timeline.selected?.takeIf{it.track==Track.MAIN && ctl.multiPick==null}
         val y=mainY
-        if(target!=null && y!=null && tracks.layoutInfo.visibleItemsInfo.any{it.key=="main"})key(target.id){
-            val x=viewportPx/2-scroll.value+target.timelineStartMs*pxPerMs+shift
+        val mainVisible by remember(tracks){derivedStateOf{tracks.layoutInfo.visibleItemsInfo.any{it.key=="main"}}}
+        if(target!=null && y!=null && mainVisible)key(target.id){
+            val x=viewportPx/2+target.timelineStartMs*pxPerMs
             val w=26.dp
             val widthPx=with(density){w.toPx()}
             val base=remember { longArrayOf(0,0) }
@@ -335,7 +336,7 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
             fun finish(){shift=0f;ctl.endGesture()}
             for(left in listOf(true,false))key(left){
                 val anchor=if(left)x-widthPx else x+target.durationMs*pxPerMs
-                TrimHandle(Modifier.offset{IntOffset(anchor.roundToInt(),top)}.height(MAIN_HEIGHT)
+                TrimHandle(Modifier.offset{IntOffset((anchor+shift).roundToInt()-scroll.value,top)}.height(MAIN_HEIGHT)
                     .zIndex(4f).clip(RoundedCornerShape(5.dp)).testTag(if(left)"trimStart" else "trimEnd"),
                     width=w,onEnd={finish()}){start,moved->
                     if(start){
