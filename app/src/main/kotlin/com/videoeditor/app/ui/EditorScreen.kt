@@ -441,7 +441,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             var shelf by remember(selected?.id,ctl.multiPick!=null) { mutableStateOf("") }
             androidx.activity.compose.BackHandler(enabled=shelf.isNotEmpty()){shelf=""}
             if (ctl.multiPick != null) {
-                MultiSelectBar(ctl)
+                MultiSelectBar(ctl,app)
             } else if (selected == null) {
                 Row(Modifier.fillMaxWidth().background(Panel).padding(vertical=7.dp),
                     verticalAlignment=Alignment.CenterVertically) {
@@ -1194,8 +1194,15 @@ private class FramingGesture {
  * track - or overlays in the preview - to pick them, then make one compound clip of them.
  */
 @Composable
-private fun MultiSelectBar(ctl: EditorController) {
+private fun MultiSelectBar(ctl: EditorController,app:App) {
     val count = ctl.pickCount
+    var batch by remember { mutableStateOf<List<Clip>>(emptyList()) }
+    val videos=ctl.timeline.clips.filter { ctl.multiPick?.contains(it.id)==true && it.kind==MediaKind.VIDEO }.sortedBy { it.timelineStartMs }
+    if(batch.isNotEmpty()) FxReview(app,batch,ctl.multiPick.orEmpty().size) { finished ->
+        batch=emptyList()
+        if(finished) { ctl.cancelPicking(); ctl.library=LibraryKind.VIDEO_FX }
+    }
+    Column(Modifier.fillMaxWidth().background(Panel)) {
     val picked = ctl.multiPick?.size ?: 0
     Row(
         Modifier.fillMaxWidth().background(Panel).padding(horizontal = 4.dp, vertical = 6.dp).testTag("multiBar"),
@@ -1206,16 +1213,22 @@ private fun MultiSelectBar(ctl: EditorController) {
         }
         Column(Modifier.weight(1f)) {
             Text(
-                if (picked == 0) "Tap clips to select" else "$count selected",
+                if (picked == 0) "Tap clips to select" else "$picked selected",
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             )
-            Text("Tap clips on any track", fontSize = 11.sp, color = Color.Gray, maxLines = 1)
+            Text(if(count>picked)"Compound includes $count" else "Tap clips on any track", fontSize = 11.sp, color = Color.Gray, maxLines = 1)
         }
         TextButton(onClick = { ctl.pickAll() }, modifier = Modifier.testTag("pickAll")) {
             Text(if (picked > 0 && picked == ctl.timeline.clips.size) "None" else "All")
         }
         IconButton(onClick = { ctl.deletePicked() }, enabled = picked > 0, modifier = Modifier.testTag("pickDelete")) {
             Icon(Icons.Filled.Delete, contentDescription = "Delete selected")
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal=10.dp), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Button(onClick={ctl.player.pause();batch=videos}, enabled=videos.isNotEmpty(),
+            modifier=Modifier.weight(1f).testTag("pickFx"),contentPadding=PaddingValues(4.dp)) {
+            Text("Add to Video FX",fontSize=13.sp)
         }
         Button(
             onClick = { ctl.makeCompound() },
@@ -1227,5 +1240,6 @@ private fun MultiSelectBar(ctl: EditorController) {
             Spacer(Modifier.width(4.dp))
             Text("Compound")
         }
+    }
     }
 }

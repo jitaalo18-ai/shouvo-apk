@@ -193,6 +193,8 @@ private fun LibraryContents(
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if(mainInsert && videoLibrary) "Insert video" else if(recent) "Recent" else if(kind == LibraryKind.TRENDING) "Video FX" else if(kind == LibraryKind.MUSIC || kind == LibraryKind.SOUND_FX) "Add audio" else kind.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if(kind!=LibraryKind.OVERLAYS && !showFavourites)
+                        LibraryBackup(app,kind,items) { previewPlayer.stop(); playingId=null }
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
                 }
                 if (kind == LibraryKind.MUSIC || kind == LibraryKind.SOUND_FX) {

@@ -281,6 +281,25 @@ class LibraryRepository(private val context: Context, db: AppDatabase) {
             true
         }
 
+    suspend fun saveFxPair(source: File, label: String): List<Long> = withContext(Dispatchers.IO) {
+        val name=label.trim()
+        require(name.isNotEmpty())
+        val info=MediaProbe.probe(context,Uri.fromFile(source))
+        require(info!=null && info.kind==MediaKind.VIDEO && info.durationMs>0) { "Invalid video" }
+        val targets=listOf(LibraryKind.VIDEO_FX, LibraryKind.RECENT_VIDEO).associateWith { newFile(it,"mp4") }
+        var committed=false
+        try {
+            val rows=targets.map { (kind,dest) ->
+                coroutineContext.ensureActive()
+                source.copyTo(dest)
+                check(dest.length()==source.length())
+                LibraryItemEntity(kind=kind.name,name=name,fileName=dest.name,mimeType="video/mp4",
+                    durationMs=info.durationMs,hasAudio=info.hasAudio,aspect=info.aspect,addedAt=System.currentTimeMillis())
+            }
+            withContext(NonCancellable) { dao.insertFxPair(rows).also { committed=true } }
+        } finally { if(!committed) targets.values.forEach { it.delete() } }
+    }
+
     suspend fun rename(id: Long, name: String) {
         val clean = name.trim()
         if (clean.isNotEmpty()) dao.rename(id, clean)

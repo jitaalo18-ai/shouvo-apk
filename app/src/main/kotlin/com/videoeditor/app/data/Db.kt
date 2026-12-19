@@ -162,6 +162,9 @@ abstract class LibraryDao {
     @Insert
     abstract suspend fun insert(item: LibraryItemEntity): Long
 
+    @Insert
+    abstract suspend fun insertFxPair(items: List<LibraryItemEntity>): List<Long>
+
     @Query("UPDATE library_items SET name = :name WHERE id = :id")
     abstract suspend fun rename(id: Long, name: String)
 
