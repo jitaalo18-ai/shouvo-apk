@@ -20,28 +20,6 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
-class ExportTestProvider:ContentProvider(){
-    private val dir get()=File(context!!.cacheDir,"exports").apply{mkdirs()}
-    override fun onCreate()=true
-    override fun call(method:String,arg:String?,extras:Bundle?):Bundle {
-        if(method=="reset"){dir.deleteRecursively();return Bundle()}
-        require(method=="android:createDocument")
-        val name=extras!!.getString(Docs.Document.COLUMN_DISPLAY_NAME)!!
-        require(File(name).name==name && File(dir,name).createNewFile())
-        return Bundle().apply{putParcelable("uri",Docs.buildDocumentUri("com.videoeditor.app.test.exports",name))}
-    }
-    override fun query(uri:Uri,p:Array<out String>?,s:String?,a:Array<out String>?,o:String?)=
-        MatrixCursor(arrayOf(Docs.Document.COLUMN_DISPLAY_NAME)).apply{dir.list()?.forEach{addRow(arrayOf(it))}}
-    override fun openFile(uri:Uri,mode:String):ParcelFileDescriptor {
-        val name=Docs.getDocumentId(uri)
-        require(File(name).name==name && name!=".." && name!=".")
-        return ParcelFileDescriptor.open(File(dir,name),ParcelFileDescriptor.parseMode(mode))
-    }
-    override fun getType(uri:Uri)="video/mp4"
-    override fun insert(uri:Uri,v:ContentValues?):Uri?=null
-    override fun update(uri:Uri,v:ContentValues?,s:String?,a:Array<out String>?)=0
-    override fun delete(uri:Uri,s:String?,a:Array<out String>?)=0
-}
 
 class Fx62Test {
     @get:Rule val rule=createComposeRule()
@@ -66,7 +44,7 @@ class Fx62Test {
             awaitTag("fxName")
             rule.onNodeWithTag("fxPlayer").assertExists()
             rule.onNodeWithTag("fxSave").assertIsNotEnabled()
-            if(i==0) Shots.take("fx62_review")
+            if(i==0) {Thread.sleep(1200);Shots.take("fx62_review")}
             rule.onNodeWithTag("fxName").performTextInput(name)
             rule.onNodeWithTag("fxSave").performScrollTo().performClick()
         }
@@ -79,7 +57,7 @@ class Fx62Test {
         rule.onNodeWithTag("exportAll").performClick()
         rule.onNodeWithTag("chooseExportFolder").assertIsEnabled()
         rule.waitForIdle()
-        Shots.take("fx62_export")
+        Thread.sleep(600);Shots.take("fx62_export")
         runBlocking {
             val lib=app.library
             val rows=listOf(LibraryKind.VIDEO_FX,LibraryKind.RECENT_VIDEO).flatMap{lib.observe(it).first().filter{r->r.name in names}}
