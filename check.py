@@ -34,14 +34,17 @@ def unlock():
 def level(p):
     sh(f'dumpsys battery set level {p}')
 try:
-    print(adb('install','-g','Reserve30-v1.0.apk'))
+    assert 'Success' in adb('install','-r','-g','Reserve30-v1.0.apk')
+    print('APK installed',flush=True)
     sh('settings put system screen_off_timeout 600000')
     sh('dumpsys battery unplug')
     level(45)
     sh('wm dismiss-keyguard')
     print(sh('locksettings set-pin 567890'))
     print(sh('dpm set-active-admin bd.reserve.guard/.Admin'))
-    print(sh('am start -W -n bd.reserve.guard/.Home'))
+    launch=sh('am start -W -n bd.reserve.guard/.Home')
+    print(launch,flush=True)
+    assert 'Status: ok' in launch
     tap('Start protection')
     tap('Start')
     assert 'bd.reserve.guard/.Watch' in sh('dumpsys activity services bd.reserve.guard')
