@@ -8,8 +8,13 @@ adb shell settings put secure voice_recognition_service bd.cue.followtests/bd.cu
 adb shell input keyevent 82
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
+adb shell svc power stayon true
+adb shell settings put system screen_off_timeout 600000
+adb shell wm dismiss-keyguard
+sleep 25
 adb logcat -c
 adb shell am instrument -r -w bd.cue.followtests/bd.cue.follow.Runner | tee report.txt
+adb logcat -b events -d | grep -E 'wm_.*(resum|pause|stop|focus)|am_crash' | tail -40 || true
 adb logcat -d | grep -iE 'speech|recognition|bd.cue' | tail -50 || true
 adb logcat -b crash -d > crashes.txt
 cat crashes.txt
