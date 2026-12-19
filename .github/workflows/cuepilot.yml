@@ -1,10 +1,62 @@
-name: Check available Android 17 emulator packages
+name: CuePilot 1.1 voice checks
 on:
   push:
-    branches: [cuepilot-1.1-voice]
-permissions: {}
+    branches: ['cuepilot-1.1-voice']
+permissions:
+  contents: read
 jobs:
-  packages:
+  device:
     runs-on: ubuntu-latest
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 31, 33, 34, 35, 36, 37]
     steps:
-      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list --channel=3 | grep -E 'system-images;android-(3[7-9]|[A-Z]|36\\.)|platforms;android-3[6-9]' | head -70
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check exact binaries
+        run: |
+          sha256sum -c checksums.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose CuePilot.apk
+          "$signer" verify --verbose checks.apk
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Android 17 emulator
+        if: matrix.api == 37
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          image="system-images;android-37.0;google_apis;x86_64"
+          sdkmanager --install "platform-tools" "emulator" "$image" > sdk.log
+          echo no | avdmanager create avd -n pilot -k "$image" -d pixel_5 --force
+          emulator -avd pilot -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -no-metrics > emu.log 2>&1 &
+          trap 'tail -30 emu.log; adb emu kill || true' EXIT
+          timeout 360 adb wait-for-device
+          timeout 360 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell getprop ro.build.version.sdk | grep -q 37
+          adb shell settings put global animator_duration_scale 0
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          sleep 4
+          bash verify.sh
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: matrix.api != 37
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash verify.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cuepilot-api-${{ matrix.api }}
+          path: |
+            report.txt
+            crashes.txt
+            home.png
+            CuePilot.apk
