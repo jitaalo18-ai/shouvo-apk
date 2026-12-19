@@ -1,7 +1,7 @@
-name: CuePilot 1.1 voice checks
+name: CuePilot 1.2 flexible voice checks
 on:
   push:
-    branches: ['cuepilot-1.1-voice']
+    branches: ['cuepilot-1.2-flexible']
 permissions:
   contents: read
 jobs:
