@@ -5,7 +5,8 @@ def sh(cmd):
     return adb('shell',cmd)
 def tap(label):
     for _ in range(4):
-        root=ET.fromstring(device.dump_hierarchy())
+        sh("uiautomator dump /sdcard/test.xml")
+        root=ET.fromstring(sh("cat /sdcard/test.xml"))
         for n in root.iter('node'):
             if n.get('text','').lower()==label.lower():
                 a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
@@ -36,7 +37,7 @@ def unlock():
 def level(p):
     sh(f'dumpsys battery set level {p}')
 try:
-    assert 'Success' in adb('install','-r','-g','Reserve30-v1.0.apk')
+    assert 'Success' in adb('install','-r','-g','Reserve30-v1.1.apk')
     print('APK installed',flush=True)
     sh('settings put system screen_off_timeout 600000')
     sh('dumpsys battery unplug')
@@ -47,9 +48,6 @@ try:
     launch=sh('am start -W -n bd.reserve.guard/.Home')
     print(launch,flush=True)
     assert 'Status: ok' in launch
-    import uiautomator2
-    device=uiautomator2.connect()
-    device.jsonrpc.setConfigurator({'waitForIdleTimeout': 0, 'waitForSelectorTimeout': 0})
     tap('Start protection')
     tap('Start')
     assert 'bd.reserve.guard/.Watch' in sh('dumpsys activity services bd.reserve.guard')
