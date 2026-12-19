@@ -26,9 +26,15 @@ class Review63Test {
         assertEquals(Remote.TOGGLE,r.action(KeyEvent.KEYCODE_PAGE_UP))
         assertNull(r.action(KeyEvent.KEYCODE_VOLUME_UP))
     }
+    private fun visible(matcher:SemanticsMatcher):Boolean = try {
+        rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    } catch(e:IllegalStateException){
+        if(e.message?.contains("No compose hierarchies")!=true)throw e
+        false
+    }
     private fun status(s:String){
         rule.waitUntil(40000){
-            rule.onAllNodes(hasTestTag("reviewStatus") and hasText(s,substring=true)).fetchSemanticsNodes().isNotEmpty()
+            visible(hasTestTag("reviewStatus") and hasText(s,substring=true))
         }
     }
     @Test fun frontCameraRemoteAndReplace(){
@@ -49,7 +55,7 @@ class Review63Test {
         rule.onNodeWithTag("myReview").performClick()
         status("READY")
         rule.onNodeWithText("Cancel").performClick()
-        rule.waitUntil(10000){rule.onAllNodesWithTag("myReview").fetchSemanticsNodes().isNotEmpty()}
+        rule.waitUntil(10000){visible(hasTestTag("myReview"))}
         assertEquals(before,ctl.timeline)
         rule.onNodeWithTag("myReview").performClick()
         status("READY")

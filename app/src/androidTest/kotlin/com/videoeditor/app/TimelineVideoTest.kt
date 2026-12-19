@@ -26,7 +26,7 @@ class TimelineVideoTest {
         }
         val projectName=runBlocking{app.projects.get(id)!!.name}
         rule.waitUntil(30000){rule.onAllNodesWithText(projectName).fetchSemanticsNodes().isNotEmpty()}
-        rule.onNodeWithText(projectName).performClick()
+        rule.onNodeWithText(projectName).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
         val ctl=EditorController.current!!
         val original=ctl.timeline

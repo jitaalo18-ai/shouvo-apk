@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -62,6 +63,14 @@ jobs:
         with:
           name: apks
           path: app/build/outputs/apk
+      - name: Fetch prior APK for upgrade test
+        if: startsWith(github.ref_name, 'smoke/studio-050-review064')
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50499323587
+          name: apks
+          path: previous
       - name: Generate scene and audio fixtures for editing tests
         if: (startsWith(github.ref_name, 'smoke/studio-034') || startsWith(github.ref_name, 'smoke/studio-050'))
         run: |

@@ -8,7 +8,19 @@ adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+APK=app/build/outputs/apk/debug/app-debug.apk
+if [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-review064* ]]; then
+  adb install -g "$APK" | grep -q Success || exit 1
+  echo "Clean install 064 passed"
+  adb uninstall "$PKG" | grep -q Success || exit 1
+  adb install -g previous/debug/app-debug.apk | grep -q Success || exit 1
+  adb shell run-as "$PKG" sh -c '"mkdir -p files && echo keep > files/update-test"' || exit 1
+  adb install -r -g "$APK" | grep -q Success || exit 1
+  adb shell run-as "$PKG" cat files/update-test | grep -q keep || exit 1
+  echo "Upgrade 063 to 064 retained app data"
+else
+  adb install -r -g "$APK"
+fi
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell run-as $PKG rm -rf files/shots
 # Auto Captions test material (models, speech); the tests copy it into the app
@@ -19,7 +31,7 @@ fi
 adb logcat -c
 # Explicit smoke branches run the studio feature suite; normal branches run all tests.
 filter=()
-if [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-review063* ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-review06[34]* ]]; then
   filter=(-e class "$PKG.Review63Test,$PKG.Fx62Test,$PKG.KeyframeJoystick60Test,$PKG.MediaSearch58Test,$PKG.ProjectFormat59Test,$PKG.ToolSearch57Test,$PKG.Recent56Test,$PKG.VideoImport56Test,$PKG.FolderImportTest,$PKG.Editor54Test,$PKG.FolderImportUiTest,$PKG.TimelineAudioTest,$PKG.TimelineVideoTest")
 elif [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-fx062* ]]; then
   filter=(-e class "$PKG.Fx62Test,$PKG.KeyframeJoystick60Test,$PKG.MediaSearch58Test,$PKG.ProjectFormat59Test,$PKG.ToolSearch57Test,$PKG.Recent56Test,$PKG.VideoImport56Test,$PKG.FolderImportTest,$PKG.Editor54Test,$PKG.FolderImportUiTest,$PKG.TimelineAudioTest,$PKG.TimelineVideoTest")
