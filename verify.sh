@@ -2,6 +2,7 @@ set -exuo pipefail
 adb install -r CuePilot.apk
 adb install -r checks.apk
 adb shell pm grant bd.cue.follow android.permission.RECORD_AUDIO
+adb shell pm grant bd.cue.followtests android.permission.RECORD_AUDIO
 adb shell appops set bd.cue.follow SYSTEM_ALERT_WINDOW allow
 adb shell settings put secure voice_recognition_service bd.cue.followtests/bd.cue.follow.SimulatedSpeech
 adb shell input keyevent 82
