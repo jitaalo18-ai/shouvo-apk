@@ -500,6 +500,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                         }
                         var panel by remember(selected.id){ mutableStateOf("") }
                         if(main && selected.kind==MediaKind.VIDEO){
+                            if(!selected.isCompound) ToolButton(Icons.Filled.AutoFixHigh,"Cut Silence"){ctl.autoCut()}
                             ToolButton(Icons.Filled.CompareArrows,"Trim",modifier=Modifier.testTag("openTrim")){ctl.player.pause();panel="trim"}
                             if(panel=="trim") CutRange(selected.sourceUri,selected.sourceDurationMs,selected.sourceStartMs,selected.sourceEndMs,
                                 {panel=""}){a,b->ctl.applyTrim(selected.id,a,b);panel=""}
@@ -545,7 +546,6 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                             }
                         }
                         if(main){
-                            if(!selected.isCompound) ToolButton(Icons.Filled.AutoFixHigh,"AutoCut"){ctl.autoCut()}
                             ToolButton(Icons.Filled.KeyboardVoice,"Isolate voice",on=ctl.isolateOn){ctl.toggleIsolateVoice()}
                             ToolButton(Icons.AutoMirrored.Filled.ArrowBack,"Move left"){ctl.moveSelectedMain(-1)}
                             ToolButton(Icons.AutoMirrored.Filled.ArrowForward,"Move right"){ctl.moveSelectedMain(1)}

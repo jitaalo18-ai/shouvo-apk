@@ -1,6 +1,14 @@
 package com.videoeditor.app.ui
 
 import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.videoeditor.app.media.Waveforms
+import com.videoeditor.core.MsRange
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -45,16 +53,19 @@ private fun EditBox(title:String,cancel:()->Unit,body:@Composable ColumnScope.()
         prepare()
         seekTo(a)
     }}
+    var cursor by remember{mutableLongStateOf(a)}
     var playing by remember{mutableStateOf(false)}
     fun seek(ms:Long){
         playing=false
         view.pause()
-        view.seekTo(ms.coerceIn(0,total-1))
+        cursor=ms.coerceIn(0,total-1)
+        view.seekTo(cursor)
     }
     DisposableEffect(view){onDispose{view.release()}}
     LaunchedEffect(playing){
         while(playing){
-            delay(20)
+            delay(32)
+            cursor=view.currentPosition
             if(view.currentPosition>=b || view.playbackState==androidx.media3.common.Player.STATE_ENDED)seek(a)
         }
     }
@@ -62,6 +73,7 @@ private fun EditBox(title:String,cancel:()->Unit,body:@Composable ColumnScope.()
         AndroidView(factory={context->PlayerView(context).apply{useController=false;player=view}},
             modifier=Modifier.height(188.dp).fillMaxWidth())
         Text("Start  ${formatTime(a)}     End  ${formatTime(b)}",fontSize=14.sp)
+        SoundBars(uri,total,listOf(MsRange(a,b)),cursor,"trimWave"){seek(it.coerceIn(a,b-1))}
         RangeSlider(value=a.toFloat()..b.toFloat(),valueRange=0f..total.toFloat(),modifier=Modifier.testTag("cutRange"),
             onValueChange={r->
                 if(abs(r.start-a.toFloat())>abs(r.endInclusive-b.toFloat())){
@@ -71,7 +83,7 @@ private fun EditBox(title:String,cancel:()->Unit,body:@Composable ColumnScope.()
                 }
             })
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-            TextButton({if(playing){view.pause();playing=false} else {view.seekTo(a);view.play();playing=true}}){
+            TextButton({if(playing){view.pause();cursor=view.currentPosition;playing=false} else {if(cursor !in a until (b-50))view.seekTo(a);view.play();playing=true}}){
                 Text(if(playing)"Pause" else "Play cut")
             }
             Text(formatTime(b-a),color=Accent)
@@ -103,6 +115,48 @@ private fun EditBox(title:String,cancel:()->Unit,body:@Composable ColumnScope.()
             TextButton(cancel){Text("Cancel")}
             TextButton({amount=0}){Text("Reset")}
             Button({apply(if(inward)amount else -amount)},Modifier.testTag("zoomApply")){Text("Apply")}
+        }
+    }
+}
+
+@Composable internal fun SoundBars(uri:String,total:Long,ranges:List<MsRange>,cursor:Long,tag:String,seek:(Long)->Unit){
+    val context=LocalContext.current.applicationContext
+    val peaks by produceState<ByteArray?>(null,uri){value=Waveforms.load(context,uri) ?: byteArrayOf()}
+    val latestSeek by rememberUpdatedState(seek)
+    val data=peaks
+    if(data==null || data.isEmpty()){
+        Box(Modifier.fillMaxWidth().height(48.dp),contentAlignment=Alignment.Center){
+            Text(if(data==null)"Reading audio…" else "Audio unavailable",fontSize=12.sp)
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth().height(48.dp),verticalAlignment=Alignment.CenterVertically){
+        Canvas(Modifier.width(6.dp).fillMaxHeight().background(Color(0xff382036))){
+            val bucket=(cursor/Waveforms.BUCKET_MS).toInt()
+            val h=size.height*((data.getOrNull(bucket)?.toInt()?:0) and 255)/255f
+            drawRect(Accent,Offset(0f,size.height-h),Size(size.width,h))
+        }
+        Canvas(Modifier.weight(1f).padding(horizontal=5.dp).fillMaxHeight().testTag(tag)
+            .background(Color(0xff201622)).pointerInput(uri,total){
+                detectTapGestures{ latestSeek((it.x/size.width*total).toLong().coerceIn(0,total-1)) }
+            }){
+            val step=3.dp.toPx()
+            var x=0f
+            var i=0
+            while(x<size.width){
+                val ms=(total*x/size.width).toLong()
+                while(i<ranges.size && ms>=ranges[i].endMs)i++
+                val keep=i<ranges.size && ms>=ranges[i].startMs
+                val start=(ms/Waveforms.BUCKET_MS).toInt()
+                val end=((total*(x+step)/size.width).toLong()/Waveforms.BUCKET_MS).toInt()
+                var peak=0
+                for(j in start..minOf(end,data.lastIndex))peak=maxOf(peak,data[j].toInt() and 255)
+                val h=maxOf(2f,peak/255f*size.height)
+                drawRect(if(keep)Color(0xffed47be) else Color(0xff625369),Offset(x,(size.height-h)/2),Size(step*.68f,h))
+                x+=step
+            }
+            val px=(cursor.toFloat()/total*size.width).coerceIn(0f,size.width)
+            drawLine(Color.White,Offset(px,0f),Offset(px,size.height),2.dp.toPx())
         }
     }
 }

@@ -14,6 +14,30 @@ import org.junit.Test
 
 class Review63Test {
     @get:Rule val rule=createComposeRule()
+    @Test fun speechAndPauses(){
+        val app=Fixtures.target.applicationContext as App
+        val info=Fixtures.info("speech_test.mp4")
+        val id=runBlocking{app.projects.create(listOf(info,info))}
+        rule.setContent{AppTheme{EditorScreen(app,id,{})}}
+        rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
+        val ctl=EditorController.current!!
+        val before=ctl.timeline
+        val clip=before.main.first()
+        val detected=runBlocking{com.videoeditor.app.media.AutoCutEngine.analyze(app,clip){}}
+        assertTrue("Speech fixture: $detected",detected is com.videoeditor.app.media.AutoCutOutcome.Ready)
+        val plan=(detected as com.videoeditor.app.media.AutoCutOutcome.Ready).planFor(AutoCutStrength.NORMAL)
+        assertTrue(plan.removedMs>=100 && plan.keep.isNotEmpty())
+        rule.runOnIdle{
+            assertFalse(ctl.acceptReview(clip.id,info,cuts=longArrayOf(0,300,200,500)))
+            assertEquals(before,ctl.timeline)
+            assertTrue(ctl.acceptReview(clip.id,info,cuts=plan.keep.flatMap{listOf(it.startMs,it.endMs)}.toLongArray()))
+            assertEquals(plan.keep,ctl.timeline.main.dropLast(1).map{MsRange(it.sourceStartMs,it.sourceEndMs)})
+            assertEquals(plan.keep.sumOf{it.lengthMs},ctl.timeline.main.last().timelineStartMs)
+            ctl.undo()
+            assertEquals(before,ctl.timeline)
+        }
+        Report.note("V0.66 speech keep ranges="+plan.keep.size+" removed ms="+plan.removedMs)
+    }
     @Test fun stickAndKeys(){
         val r=ReviewRemote()
         assertEquals(Remote.TOGGLE,r.action(KeyEvent.KEYCODE_VOLUME_UP))
@@ -84,7 +108,18 @@ class Review63Test {
         rule.onNodeWithTag("cutRange").performTouchInput{
             swipe(androidx.compose.ui.geometry.Offset(width*.04f,center.y),androidx.compose.ui.geometry.Offset(width*.31f,center.y),350)
         }
+        rule.waitUntil(20000){visible(hasTestTag("trimWave"))}
+        Shots.take("trim66")
         rule.onNodeWithTag("cutApply").performClick()
+        rule.waitUntil(20000){visible(hasTestTag("reviewWave"))}
+        val silence=rule.onNodeWithTag("reviewSilence")
+        assertTrue(silence.fetchSemanticsNode().boundsInRoot.right<=rule.onNodeWithTag("reviewTrim").fetchSemanticsNode().boundsInRoot.left)
+        rule.onNodeWithTag("reviewPlay").performClick()
+        rule.waitUntil(20000){visible(hasTestTag("reviewAdvanced"))}
+        Shots.take("review66")
+        silence.performClick()
+        rule.waitUntil(30000){visible(hasTestTag("reviewOK") and isEnabled())}
+        if(visible(hasText("Undo Cut")))silence.performClick()
         assertEquals(before,ctl.timeline)
         rule.onNodeWithTag("reviewOK").performClick()
         rule.waitUntil(30000){ctl.timeline.byId(middle.id)==null}
