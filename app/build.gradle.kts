@@ -17,8 +17,8 @@ android {
         applicationId = "com.videoeditor.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 62
-        versionName = "0.62"
+        versionCode = 63
+        versionName = "0.63"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // speech recognition (Auto Captions) is native code: phones (arm64) and the CI emulator (x86_64)
         ndk {
@@ -94,6 +94,7 @@ android.sourceSets.getByName("main").assets.srcDir(cutoutAssets)
 tasks.named("preBuild").configure { dependsOn(prepareCutout) }
 
 dependencies {
+    listOf("camera-camera2","camera-lifecycle","camera-video","camera-view").forEach { implementation("androidx.camera:$it:1.4.2") }
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation(project(":core"))
 

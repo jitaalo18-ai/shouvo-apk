@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- only for downloading the speech-recognition model used by Auto Captions -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -19,6 +22,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.VideoEditor">
+        <activity android:name=".ui.ReviewActivity" android:exported="false" android:screenOrientation="portrait" />
         <service android:name=".media.ExportService"
             android:exported="false" android:stopWithTask="false"
             android:foregroundServiceType="dataSync|mediaProcessing" />

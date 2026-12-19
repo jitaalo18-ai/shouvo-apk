@@ -178,6 +178,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val launchReview=rememberReviewLauncher(ctl,app)
     val notifyPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){
         ctl.export()
     }
@@ -441,7 +442,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
             var shelf by remember(selected?.id,ctl.multiPick!=null) { mutableStateOf("") }
             androidx.activity.compose.BackHandler(enabled=shelf.isNotEmpty()){shelf=""}
             if (ctl.multiPick != null) {
-                MultiSelectBar(ctl,app)
+                MultiSelectBar(ctl,app,launchReview)
             } else if (selected == null) {
                 Row(Modifier.fillMaxWidth().background(Panel).padding(vertical=7.dp),
                     verticalAlignment=Alignment.CenterVertically) {
@@ -1194,7 +1195,7 @@ private class FramingGesture {
  * track - or overlays in the preview - to pick them, then make one compound clip of them.
  */
 @Composable
-private fun MultiSelectBar(ctl: EditorController,app:App) {
+private fun MultiSelectBar(ctl: EditorController,app:App,launchReview:(Clip)->Unit) {
     val count = ctl.pickCount
     var batch by remember { mutableStateOf<List<Clip>>(emptyList()) }
     val videos=ctl.timeline.clips.filter { ctl.multiPick?.contains(it.id)==true && it.kind==MediaKind.VIDEO }.sortedBy { it.timelineStartMs }
@@ -1230,15 +1231,14 @@ private fun MultiSelectBar(ctl: EditorController,app:App) {
             modifier=Modifier.weight(1f).testTag("pickFx"),contentPadding=PaddingValues(4.dp)) {
             Text("Add to Video FX",fontSize=13.sp)
         }
-        Button(
-            onClick = { ctl.makeCompound() },
-            enabled = count >= 2,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            modifier = Modifier.testTag("compoundMake"),
-        ) {
-            Icon(Icons.Filled.MergeType, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Compound")
+        val target=videos.singleOrNull()?.takeIf { picked==1 && it.track==Track.MAIN }
+        Button(onClick={target?.let(launchReview)},enabled=target!=null,
+            modifier=Modifier.weight(.86f).testTag("myReview"),contentPadding=PaddingValues(2.dp)){
+            Text("My Review",fontSize=13.sp,maxLines=1)
+        }
+        Button(onClick={ctl.makeCompound()},enabled=count>=2,
+            modifier=Modifier.weight(.83f).testTag("compoundMake"),contentPadding=PaddingValues(2.dp)){
+            Text("Compound",fontSize=12.sp,maxLines=1)
         }
     }
     }

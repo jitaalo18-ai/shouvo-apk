@@ -1095,6 +1095,20 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         multiPick = null
     }
 
+    fun acceptReview(target:String, info:com.videoeditor.app.media.MediaInfo):Boolean {
+        val old=timeline.byId(target) ?: return false
+        if(!loaded || busy!=null || old.track!=Track.MAIN || old.kind!=MediaKind.VIDEO ||
+            info.kind!=MediaKind.VIDEO || info.durationMs<200 || !info.hasAudio) return false
+        val fresh=clipFrom(info,Track.MAIN,old.timelineStartMs).copy(name="My Review")
+        val edited=TimelineOps.normalize(Timeline(timeline.clips.map { if(it.id==target) fresh else it }))
+        player.pause()
+        cancelPicking()
+        commitEdit(TimelineOps.select(edited,fresh.id))
+        player.seekTo(old.timelineStartMs)
+        message="Review replaced one clip · Undo to restore"
+        return true
+    }
+
     fun makeCompound() {
         val pick = multiPick ?: return
         val addingToOne = pick.any { timeline.byId(it)?.isCompound == true }

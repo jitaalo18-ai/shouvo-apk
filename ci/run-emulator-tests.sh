@@ -19,7 +19,9 @@ fi
 adb logcat -c
 # Explicit smoke branches run the studio feature suite; normal branches run all tests.
 filter=()
-if [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-fx062* ]]; then
+if [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-review063* ]]; then
+  filter=(-e class "$PKG.Review63Test,$PKG.Fx62Test,$PKG.KeyframeJoystick60Test,$PKG.MediaSearch58Test,$PKG.ProjectFormat59Test,$PKG.ToolSearch57Test,$PKG.Recent56Test,$PKG.VideoImport56Test,$PKG.FolderImportTest,$PKG.Editor54Test,$PKG.FolderImportUiTest,$PKG.TimelineAudioTest,$PKG.TimelineVideoTest")
+elif [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-fx062* ]]; then
   filter=(-e class "$PKG.Fx62Test,$PKG.KeyframeJoystick60Test,$PKG.MediaSearch58Test,$PKG.ProjectFormat59Test,$PKG.ToolSearch57Test,$PKG.Recent56Test,$PKG.VideoImport56Test,$PKG.FolderImportTest,$PKG.Editor54Test,$PKG.FolderImportUiTest,$PKG.TimelineAudioTest,$PKG.TimelineVideoTest")
 elif [[ "${GITHUB_REF_NAME:-}" == smoke/studio-050-keyframe06[01]* ]]; then
   filter=(-e class "$PKG.KeyframeJoystick60Test,$PKG.MediaSearch58Test,$PKG.ProjectFormat59Test,$PKG.ToolSearch57Test,$PKG.Recent56Test,$PKG.VideoImport56Test,$PKG.FolderImportTest,$PKG.Editor54Test,$PKG.FolderImportUiTest,$PKG.TimelineAudioTest,$PKG.TimelineVideoTest")

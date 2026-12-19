@@ -1,0 +1,95 @@
+package com.videoeditor.app
+
+import android.view.KeyEvent
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import com.videoeditor.app.ui.*
+import com.videoeditor.app.data.*
+import com.videoeditor.core.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class Review63Test {
+    @get:Rule val rule=createComposeRule()
+    @Test fun stickAndKeys(){
+        val r=ReviewRemote()
+        assertEquals(Remote.TOGGLE,r.action(KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals(Remote.STOP,r.action(KeyEvent.KEYCODE_BUTTON_B))
+        assertEquals(Remote.TOGGLE,r.action(r.axis(.91f,0f)!!))
+        assertNull(r.axis(1f,.1f))
+        assertNull(r.axis(0f,0f))
+        assertEquals(Remote.STOP,r.action(r.axis(0f,1f)!!))
+        r.toggle=KeyEvent.KEYCODE_PAGE_UP
+        assertEquals(Remote.TOGGLE,r.action(KeyEvent.KEYCODE_PAGE_UP))
+        assertNull(r.action(KeyEvent.KEYCODE_VOLUME_UP))
+    }
+    private fun status(s:String){
+        rule.waitUntil(40000){
+            rule.onAllNodes(hasTestTag("reviewStatus") and hasText(s,substring=true)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+    @Test fun frontCameraRemoteAndReplace(){
+        val app=Fixtures.target.applicationContext as App
+        val info=Fixtures.info("portrait_test.mp4")
+        val id=runBlocking{app.projects.create(listOf(info,info,info))}
+        rule.setContent{AppTheme{EditorScreen(app,id,{})}}
+        rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
+        val ctl=EditorController.current!!
+        val first=ctl.timeline.main.first()
+        val middle=ctl.timeline.main[1]
+        rule.runOnIdle{ctl.longPress(middle.id);ctl.togglePick(first.id)}
+        rule.onNodeWithTag("myReview").assertIsNotEnabled()
+        rule.runOnIdle{ctl.togglePick(first.id)}
+        val before=ctl.timeline
+        Shots.take("review63_bar")
+        rule.onNodeWithTag("myReview").performClick()
+        status("READY")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.waitUntil(10000){rule.onAllNodesWithTag("myReview").fetchSemanticsNodes().isNotEmpty()}
+        assertEquals(before,ctl.timeline)
+        rule.onNodeWithTag("myReview").performClick()
+        status("READY")
+        val inst=InstrumentationRegistry.getInstrumentation()
+        rule.onNodeWithTag("reviewRemote").performClick()
+        rule.onNodeWithTag("bindToggle").performClick()
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BUTTON_X)
+        rule.onNodeWithTag("bindings").assertTextContains("BUTTON_X",substring=true)
+        Thread.sleep(400)
+        Shots.take("review63_remote")
+        rule.onNodeWithTag("reviewRemote").performClick()
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BUTTON_X)
+        status("LIVE")
+        Thread.sleep(1800)
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BUTTON_X)
+        status("PAUSED")
+        Thread.sleep(600)
+        Shots.take("review63_pause")
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BUTTON_X)
+        status("LIVE")
+        Thread.sleep(1500)
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BUTTON_B)
+        status("REVIEW")
+        assertEquals(before,ctl.timeline)
+        rule.onNodeWithTag("reviewOK").performClick()
+        rule.waitUntil(30000){ctl.timeline.byId(middle.id)==null}
+        rule.runOnIdle{
+            val m=ctl.timeline.main
+            assertEquals(3,m.size)
+            assertEquals(first.id,m.first().id)
+            assertEquals(before.main.last().id,m.last().id)
+            assertEquals("My Review",m[1].name)
+            assertTrue(m[1].hasAudio)
+            assertEquals(first.timelineEndMs,m[1].timelineStartMs)
+            assertEquals(m[1].timelineEndMs,m.last().timelineStartMs)
+            assertEquals(0,ctl.timeline.track(Track.OVERLAY).size)
+            ctl.undo()
+            assertEquals(before,ctl.timeline)
+            ctl.redo()
+            assertEquals(m,ctl.timeline.main)
+        }
+        Report.note("V0.63 front camera + mic, cancel, binding X, pause/resume, B stop, OK replacement, timing, undo and redo")
+    }
+}
