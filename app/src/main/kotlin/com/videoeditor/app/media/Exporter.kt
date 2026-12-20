@@ -243,24 +243,39 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
 
     // Retain every encoded frame, including animated transforms. Speed only
     // changes its presentation timestamp. Stretch the complete audio mix once.
-    private suspend fun adjustRate(input:File,output:File,ms:Long,progress:(Float)->Unit){
+    internal suspend fun adjustRate(input:File,output:File,ms:Long,progress:(Float)->Unit){
         val source=Uri.fromFile(input)
-        val hasAudio=withContext(Dispatchers.IO){
+        // Read both tracks, since container duration may follow the longer track.
+        val (pictureMs,soundMs)=withContext(Dispatchers.IO){
             val reader=android.media.MediaExtractor()
             try{
                 reader.setDataSource(input.absolutePath)
-                (0 until reader.trackCount).any{reader.getTrackFormat(it).getString("mime")?.startsWith("audio/")==true}
+                fun length(prefix:String):Long? {
+                    val f=(0 until reader.trackCount).map{reader.getTrackFormat(it)}
+                        .firstOrNull{it.getString("mime")?.startsWith(prefix)==true} ?: return null
+                    return f.getLong(android.media.MediaFormat.KEY_DURATION)/1000L
+                }
+                (length("video/") ?: error("Missing rendered video")) to length("audio/")
             }finally{reader.release()}
         }
+        val targetMs=speed.duration(pictureMs)
+        val hasAudio=soundMs!=null
+        check(targetMs>0 && kotlin.math.abs(targetMs-speed.duration(ms))<=150){"Rendered video length mismatch"}
         val audio=File(context.cacheDir,input.name+".m4a")
         try{
             if(hasAudio){
+            // Compensate small accumulated rate errors across long mixes.
+            // Bound the correction so missing media cannot be hidden by stretching.
+            val mixMs=requireNotNull(soundMs)
+            val delta=kotlin.math.abs(speed.duration(mixMs)-targetMs)
+            check(delta<=250){"Audio mix differs from video by $delta ms before speed adjustment"}
+            val factor=if(delta>35 && delta*200<=targetMs) mixMs.toFloat()/targetMs else speed.factor
             val sonic=androidx.media3.common.audio.SonicAudioProcessor().apply{
-                setSpeed(speed.factor)
+                setSpeed(factor)
                 setPitch(1f)
             }
             val item=EditedMediaItem.Builder(MediaItem.fromUri(source)).setRemoveVideo(true)
-                .setEffects(Effects(listOf(sonic),emptyList())).build()
+                .setEffects(Effects(listOf(sonic,ExportClock(0L,targetMs)),emptyList())).build()
             val encoder = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).build()
             val polling = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext).launch {
                 val holder = ProgressHolder()

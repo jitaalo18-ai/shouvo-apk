@@ -148,6 +148,19 @@ class Sync69Test{
             assertEquals(6000L-plan.removedMs,edited.timeline.durationMs)
         }
     }
+    @Test fun longQhdRateClock(){
+        val app=Fixtures.target.applicationContext
+        for(name in listOf("207.3975","207.8025")){
+            val src=Pushed.file("clock$name.mp4") ?: error("Missing clock fixture")
+            val output=File(app.filesDir,"shots/clock$name.mp4")
+            output.parentFile!!.mkdirs()
+            runBlocking{Exporter(app,null,ExportSpeed.HALF).adjustRate(src,output,207600L){}}
+            val drift=verifyExportClock(output,138400L,true)
+            assertEquals(2560 to 1440,readDimensions(app,Uri.fromFile(output)))
+            Report.note("V0.70 2K 1.5x audio $name video 207.6 final difference $drift ms")
+            assertTrue(drift<60)
+        }
+    }
     @Test fun packetRounding(){
         var total=0
         for(i in 0L until 100){
