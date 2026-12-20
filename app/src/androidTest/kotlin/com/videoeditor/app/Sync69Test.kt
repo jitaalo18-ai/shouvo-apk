@@ -19,6 +19,36 @@ import java.io.File
 class Sync69Test{
     @get:Rule val rule=createComposeRule()
 
+    @Test fun pitchAndDuration(){
+        val app=Fixtures.target.applicationContext as App
+        val file=Pushed.file("scenes.mp4") ?: error("Missing tone fixture")
+        val info=MediaProbe.probe(app,Uri.fromFile(file))!!
+        val id=runBlocking{app.projects.create(listOf(info,info))}
+        rule.setContent{AppTheme{EditorScreen(app,id,{})}}
+        rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
+        val ctl=EditorController.current!!
+        val before=ctl.timeline
+        val clip=before.main.first()
+        rule.runOnIdle{ctl.longPress(clip.id)}
+        rule.onNodeWithTag("speed15").assertIsEnabled()
+        Thread.sleep(500)
+        Shots.take("speed69")
+        rule.onNodeWithTag("speed15").performClick()
+        rule.waitUntil(60000){ctl.busy==null}
+        val changed=ctl.timeline.main.first()
+        assertNotEquals(clip.sourceUri,changed.sourceUri)
+        assertTrue(kotlin.math.abs(changed.durationMs-2000L)<55)
+        assertEquals(changed.durationMs,ctl.timeline.main.last().timelineStartMs)
+        val sample=File(app.filesDir,"shots/speed69.mp4")
+        File(Uri.parse(changed.sourceUri).path!!).copyTo(sample,true)
+        rule.runOnIdle{
+            ctl.undo()
+            assertEquals(before,ctl.timeline)
+            ctl.redo()
+            assertEquals(changed,ctl.timeline.main.first())
+        }
+    }
+
     @Test fun savedDefaultAndTemporarySelection(){
         val context=Fixtures.target
         val prefs=context.getSharedPreferences("cut_silence",0)

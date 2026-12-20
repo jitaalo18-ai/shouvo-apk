@@ -1271,12 +1271,16 @@ private fun MultiSelectBar(ctl: EditorController,app:App,launchReview:(Clip)->Un
     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Button(onClick={ctl.player.pause();batch=videos}, enabled=videos.isNotEmpty(),
             modifier=Modifier.weight(1f).testTag("pickFx"),contentPadding=PaddingValues(4.dp)) {
-            Text("Add to Video FX",fontSize=13.sp)
+            Text("Add to Video FX",fontSize=11.sp,maxLines=2)
         }
         val target=videos.singleOrNull()?.takeIf { picked==1 && it.track==Track.MAIN }
         Button(onClick={target?.let(launchReview)},enabled=target!=null,
             modifier=Modifier.weight(.86f).testTag("myReview"),contentPadding=PaddingValues(2.dp)){
-            Text("My Review",fontSize=13.sp,maxLines=1)
+            Text("My Review",fontSize=12.sp,maxLines=1)
+        }
+        Button(onClick={target?.let{ctl.faster(it.id)}},enabled=target!=null && ctl.busy==null,
+            modifier=Modifier.weight(.56f).testTag("speed15"),contentPadding=PaddingValues(1.dp)){
+            Text("1.5×",fontSize=13.sp,maxLines=1)
         }
         Button(onClick={ctl.makeCompound()},enabled=count>=2,
             modifier=Modifier.weight(.83f).testTag("compoundMake"),contentPadding=PaddingValues(2.dp)){

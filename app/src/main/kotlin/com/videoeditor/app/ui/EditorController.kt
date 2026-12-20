@@ -1140,6 +1140,30 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         return true
     }
 
+    fun faster(id:String){
+        val clip=timeline.byId(id) ?: return
+        if(busy!=null || clip.track!=Track.MAIN || clip.kind!=MediaKind.VIDEO)return
+        if(clip.sourceUri.contains("/speed15/")){message="Already at 1.5× · Undo to restore";return}
+        val before=timeline
+        player.pause()
+        busy=Busy("Preparing 1.5×…")
+        scope.launch{
+            try{
+                val ready=com.videoeditor.app.media.fasterClip(app,clip){busy=Busy("Preparing 1.5×…",it)}
+                if(before!=timeline){message="Timeline changed. Speed unchanged.";return@launch}
+                val updated=TimelineOps.normalize(Timeline(before.clips.map{if(it.id==id)ready else it}))
+                cancelPicking()
+                commitEdit(TimelineOps.select(updated,id))
+                player.seekTo(clip.timelineStartMs)
+                message="1.5× · Original pitch · Undo to restore"
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){
+                android.util.Log.e("Speed15","Unable to speed clip",e)
+                message="Could not apply 1.5×. Original clip kept."
+            }finally{busy=null}
+        }
+    }
+
     fun makeCompound() {
         val pick = multiPick ?: return
         val addingToOne = pick.any { timeline.byId(it)?.isCompound == true }
