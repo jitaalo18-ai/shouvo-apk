@@ -1469,10 +1469,10 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         Exports.status.value?.takeIf { it.project==projectId }?.let { Exports.cancel(it.id) }
     }
 
-    fun export() {
+    fun export(speed:com.videoeditor.app.media.ExportSpeed=com.videoeditor.app.media.ExportSpeed.ORIGINAL) {
         if (busy!=null || timeline.main.isEmpty())return
         save()
-        if(!Exports.start(app,projectId,timeline,targetAspect,resolution)){
+        if(!Exports.start(app,projectId,timeline,targetAspect,resolution,speed)){
             message="Another video is already exporting."
         }
     }

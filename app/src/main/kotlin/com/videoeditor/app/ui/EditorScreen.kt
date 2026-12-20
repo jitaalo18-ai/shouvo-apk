@@ -158,6 +158,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import com.videoeditor.core.Compound
 import com.videoeditor.core.FrameState
 import com.videoeditor.core.Framing
+import com.videoeditor.app.media.ExportSpeed
 import com.videoeditor.core.MediaKind
 import com.videoeditor.core.TimelineOps
 import com.videoeditor.core.Track
@@ -183,8 +184,48 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
     }
 
     val launchReview=rememberReviewLauncher(ctl,app)
+    var speedDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var exportSpeed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ExportSpeed.ORIGINAL) }
     val notifyPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){
-        ctl.export()
+        ctl.export(exportSpeed)
+    }
+    if(speedDialog){
+        Dialog(onDismissRequest={speedDialog=false}){
+            Surface(shape=RoundedCornerShape(18.dp),color=Panel,contentColor=Color.White){
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+                    verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    Text("Export speed",fontWeight=FontWeight.Bold,fontSize=20.sp)
+                    Text(ctl.resolution.label+"  ·  "+formatTime(ctl.timeline.durationMs)+" → "+
+                        formatTime(exportSpeed.duration(ctl.timeline.durationMs)),color=Accent,fontSize=15.sp)
+                    for(pair in ExportSpeed.values().toList().chunked(2)){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            for(option in pair){
+                                val chosen=option==exportSpeed
+                                Button({exportSpeed=option},modifier=Modifier.weight(1f).testTag("rate"+option.name),
+                                    colors=ButtonDefaults.buttonColors(containerColor=if(chosen)Accent else Color(0xff30323a),
+                                        contentColor=if(chosen)Color.Black else Color.White)){
+                                    Text(option.label,fontSize=16.sp)
+                                }
+                            }
+                        }
+                    }
+                    Text("Entire video · Keep voice pitch",fontSize=13.sp,color=Color.LightGray)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                        TextButton({speedDialog=false},Modifier.testTag("rateCancel")){Text("Cancel")}
+                        Spacer(Modifier.width(10.dp))
+                        Button({
+                            speedDialog=false
+                            val permission=android.Manifest.permission.POST_NOTIFICATIONS
+                            val prefs=app.getSharedPreferences("export_permissions",0)
+                            if(android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("asked",false)){
+                                prefs.edit().putBoolean("asked",true).apply()
+                                notifyPermission.launch(permission)
+                            }else ctl.export(exportSpeed)
+                        },Modifier.testTag("rateExport")){Text("Export")}
+                    }
+                }
+            }
+        }
     }
     val exportView = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(ctl.exporting) {
@@ -356,13 +397,11 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                 }
                 ResolutionMenu(ctl)
                 Button(
+                    modifier=Modifier.testTag("openExport"),
                     onClick = {
-                        val permission=android.Manifest.permission.POST_NOTIFICATIONS
-                        val prefs=app.getSharedPreferences("export_permissions",0)
-                        if(android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("asked",false)){
-                            prefs.edit().putBoolean("asked",true).apply()
-                            notifyPermission.launch(permission)
-                        }else ctl.export()
+                        ctl.player.pause()
+                        exportSpeed=ExportSpeed.ORIGINAL
+                        speedDialog=true
                     },
                     enabled = ctl.loaded && ctl.busy == null,
                     shape = RoundedCornerShape(12.dp),

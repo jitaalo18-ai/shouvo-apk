@@ -17,16 +17,16 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Main-thread ownership. Never parcel a possibly large timeline or retain the Activity. */
 object Exports {
-    data class Request(val id:Long,val project:Long,val snapshot:Timeline,val aspect:Float,val size:ExportSize)
+    data class Request(val id:Long,val project:Long,val snapshot:Timeline,val aspect:Float,val size:ExportSize,val speed:ExportSpeed=ExportSpeed.ORIGINAL)
     data class Status(val id:Long,val project:Long,val running:Boolean,val label:String,val percent:Int=0,val output:Uri?=null)
     private val current=MutableStateFlow<Status?>(null)
     val status=current.asStateFlow()
     private var pending:Request?=null
     private var worker:Job?=null
 
-    fun start(context:Context,project:Long,timeline:Timeline,aspect:Float,size:ExportSize):Boolean {
+    fun start(context:Context,project:Long,timeline:Timeline,aspect:Float,size:ExportSize,speed:ExportSpeed=ExportSpeed.ORIGINAL):Boolean {
         if(current.value?.running==true)return false
-        val req=Request(android.os.SystemClock.elapsedRealtimeNanos(),project,timeline,aspect,size)
+        val req=Request(android.os.SystemClock.elapsedRealtimeNanos(),project,timeline,aspect,size,speed)
         pending=req
         current.value=Status(req.id,project,true,"Preparing ${size.label}…")
         try{
@@ -113,11 +113,11 @@ class ExportService:Service(){
             var result="Export cancelled."
             try {
                 var last=-1
-                output=Exporter(applicationContext,req.size).export(req.snapshot,req.aspect){ p ->
+                output=Exporter(applicationContext,req.size,req.speed).export(req.snapshot,req.aspect){ p ->
                     val pct=(p*99).toInt().coerceIn(0,99)
                     if(pct!=last){
                         last=pct
-                        val msg=if(pct==99)"Saving to Gallery…" else "Exporting ${req.size.label}"
+                        val msg=if(pct==99)"Saving to Gallery…" else "Exporting ${req.size.label} · ${req.speed.label}"
                         scope.launch {
                             if(activeId==id){
                                 Exports.progress(id,pct,msg)
@@ -126,7 +126,7 @@ class ExportService:Service(){
                         }
                     }
                 }
-                result="${req.size.label} saved to Movies/VideoEditor."
+                result="${req.size.label} · ${req.speed.label} saved to Movies/VideoEditor."
             }catch(e:CancellationException){
                 result="Export cancelled. Project saved."
             }catch(e:OutOfMemoryError){

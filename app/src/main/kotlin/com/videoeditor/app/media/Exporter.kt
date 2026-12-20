@@ -130,7 +130,13 @@ internal fun videoEncoderFor(w:Int,h:Int):String? {
 }
 
 // An explicit preset always takes priority over the lossless isolated-audio shortcut.
-class Exporter(private val context: Context, private val preset:ExportSize?=null) {
+enum class ExportSpeed(val label:String,val factor:Float){
+    ORIGINAL("1×",1f),QUARTER("1.25×",1.25f),HALF("1.50×",1.5f),DOUBLE("2×",2f);
+    fun duration(ms:Long)=kotlin.math.round(ms.toDouble()/factor).toLong()
+}
+
+class Exporter(private val context: Context, private val preset:ExportSize?=null,
+               private val speed:ExportSpeed=ExportSpeed.ORIGINAL) {
 
     suspend fun export(project: Timeline, aspect: Float, onProgress: (Float) -> Unit): Uri = withContext(Dispatchers.Main) {
         // compound clips are rendered as the pieces inside them, placed through their framing
@@ -149,7 +155,7 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
                 "Voice isolation failed. Turn it off and on again, or free storage and restart the app. Export stopped to protect your audio."
             }
         }
-        if (ExportPolicy.canCopyVideo(timeline, aspect) && (preset==null || withContext(Dispatchers.IO) {
+        if (speed==ExportSpeed.ORIGINAL && ExportPolicy.canCopyVideo(timeline, aspect) && (preset==null || withContext(Dispatchers.IO) {
             readDimensions(context,Uri.parse(main.single().sourceUri)) == (canvasW to canvasH)
         })) {
             return@withContext exportIsolatedVideo(main.single(), onProgress)
@@ -216,8 +222,8 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
                         "Encoder returned ${actual.first}×${actual.second} instead of ${canvasW}×${canvasH}. Try a lower resolution."
                     }
                 }
-                if(preset==ExportSize.UHD){
-                    verifyExportClock(outFile,timeline.durationMs,main.any{it.isAudible})
+                if(preset==ExportSize.UHD || speed!=ExportSpeed.ORIGINAL){
+                    verifyExportClock(outFile,speed.duration(timeline.durationMs),main.any{it.isAudible})
                 }
                 saveToMovies(outFile)
             }
@@ -310,8 +316,12 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
                 // The matrix works in frame coordinates that run -1..1 on both axes (y up), so the
                 // rotation is done in an aspect-corrected space to avoid skewing the picture.
                 val frameAspect = canvasW.toFloat() / canvasH
+                // Decoder timestamps can include the stream offset and earlier items.
+                // Each item's animation starts at its own first displayed frame.
+                var originUs = Long.MAX_VALUE
                 videoEffects.add(MatrixTransformation { us ->
-                val pose=ClipTools.rendered(c,c.timelineStartMs+us/1000,visual)
+                originUs = minOf(originUs, us)
+                val pose=ClipTools.rendered(c,c.timelineStartMs+(us-originUs)/1000,visual)
                 val z=TimelineOps.mainZoom(pose)
                 val matrix = Matrix()
                 matrix.postScale(z * c.stretchX * (if(visual.mirror) -1f else 1f), z * c.stretchY)
@@ -371,7 +381,16 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
         }
         val layers=if(motion.enabled) listOf<TextureOverlay>(CutLayer(motion,canvasW,canvasH))+overlays else overlays
         chain.addAll(layers.chunked(15).map { OverlayEffect(ImmutableList.copyOf(it)) })
-        if(chain.isNotEmpty()) builder.setEffects(Effects(noAudio,chain))
+        // Transform the completed mix and composited frames once. All source-time
+        // effects, captions and layer placement still see original project time.
+        if(speed!=ExportSpeed.ORIGINAL){
+            chain.add(androidx.media3.effect.SpeedChangeEffect(speed.factor))
+            val sonic=androidx.media3.common.audio.SonicAudioProcessor().apply{
+                setSpeed(speed.factor)
+                setPitch(1f)
+            }
+            builder.setEffects(Effects(listOf(sonic),chain))
+        }else if(chain.isNotEmpty()) builder.setEffects(Effects(noAudio,chain))
         // A main track that starts with a silent item but has sound later needs a silent audio
         // track generated from the start.
         if (main.any { it.hasAudio } && !main.first().hasAudio) {

@@ -19,6 +19,52 @@ import java.io.File
 class Sync69Test{
     @get:Rule val rule=createComposeRule()
 
+    @Test fun exportDialogAndFourSpeeds(){
+        val app=Fixtures.target.applicationContext as App
+        val file=Pushed.file("scenes.mp4") ?: error("Missing scenes")
+        val info=MediaProbe.probe(app,Uri.fromFile(file))!!
+        val id=runBlocking{app.projects.create(listOf(info))}
+        rule.setContent{AppTheme{EditorScreen(app,id,{})}}
+        rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
+        val ctl=EditorController.current!!
+        val before=ctl.timeline
+        rule.onNodeWithTag("openExport").performClick()
+        for(speed in ExportSpeed.values())rule.onNodeWithTag("rate"+speed.name).performClick()
+        rule.onNodeWithTag("rateHALF").performClick()
+        rule.onNodeWithTag("rateExport").assertIsEnabled()
+        Thread.sleep(400)
+        Shots.take("rates69")
+        rule.onNodeWithTag("rateCancel").performClick()
+        rule.runOnIdle{assertFalse(ctl.exporting);assertEquals(before,ctl.timeline)}
+        val c=before.main.first()
+        val timeline=Timeline(listOf(c.copy(sourceEndMs=1200,style=Visual(zoomStart=50,zoomEnd=100).encode()),
+            c.copy(id="second",sourceStartMs=1200,timelineStartMs=1200,style=Visual(zoomStart=100,zoomEnd=50).encode())))
+        for(rate in ExportSpeed.values()){
+            val output=runBlocking{Exporter(app,ExportSize.HD,rate).export(timeline,16f/9){}}
+            try{
+                val saved=File(app.filesDir,"shots/rate_"+rate.name+".mp4")
+                app.contentResolver.openInputStream(output)!!.use{input->saved.outputStream().use{input.copyTo(it)}}
+                val frames=android.media.MediaMetadataRetriever()
+                try{
+                    frames.setDataSource(saved.absolutePath)
+                    val widths=listOf(100L,1050L,1350L,2800L).map{ ms ->
+                        val pic=frames.getFrameAtTime(rate.duration(ms)*1000L,android.media.MediaMetadataRetriever.OPTION_CLOSEST)!!
+                        val width=(0 until pic.width).count{ x ->
+                            val color=pic.getPixel(x,pic.height/2)
+                            android.graphics.Color.red(color)+android.graphics.Color.blue(color)>100
+                        }.toFloat()/pic.width
+                        pic.recycle()
+                        width
+                    }
+                    Report.note("V0.69 zoom "+rate.label+" "+widths)
+                    assertTrue(widths.toString(), widths[0] in .44f.. .68f && widths[1]>.80f && widths[2]>.80f && widths[3] in .44f.. .70f)
+                }finally{frames.release()}
+                val drift=verifyExportClock(saved,rate.duration(timeline.durationMs),true)
+                Report.note("V0.69 export "+rate.label+" duration delta "+drift+" ms")
+            }finally{app.contentResolver.delete(output,null,null)}
+        }
+        assertEquals(before,ctl.timeline)
+    }
     @Test fun pitchAndDuration(){
         val app=Fixtures.target.applicationContext as App
         val file=Pushed.file("scenes.mp4") ?: error("Missing tone fixture")
