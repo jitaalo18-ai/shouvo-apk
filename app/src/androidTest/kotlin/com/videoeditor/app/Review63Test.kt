@@ -37,6 +37,20 @@ class Review63Test {
         assertEquals(VadStatus.NO_SPEECH,silence.finish().status)
         Report.note("V0.68 3.5 s click and quiet ending, removed ms "+plans.map{it.removedMs})
     }
+    @Test fun varyingRoomNoise(){
+        val detector=SpeechDetector(16000,VadConfig.narration)
+        // One low noise patch must not make the surrounding room tone into speech.
+        for(frame in 0 until 180){
+            val level=when(frame){
+                in 0..29,in 55..99,in 125..179 -> 6000
+                in 36..41 -> 30
+                else -> 120
+            }
+            detector.accept(ShortArray(320){(level*kotlin.math.sin(it*2.0*Math.PI*500/16000)).toInt().toShort()})
+        }
+        val result=detector.finish()
+        assertEquals(listOf(MsRange(0,600),MsRange(1100,2000),MsRange(2500,3600)),result.speech)
+    }
     @Test fun shortInternalPause(){
         val clip=com.videoeditor.app.data.clipFrom(Fixtures.info("speech_test.mp4"),Track.MAIN).copy(sourceStartMs=810,sourceEndMs=1930)
         val result=com.videoeditor.app.media.AutoCutOutcome.Ready(clip,

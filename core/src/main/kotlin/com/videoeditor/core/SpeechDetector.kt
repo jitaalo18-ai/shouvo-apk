@@ -146,7 +146,7 @@ class SpeechDetector(private val sampleRate: Int, private val cfg: VadConfig = V
             val f = if(cfg.localPauses){
                 val quiet=win[minOf(4,win.lastIndex)]
                 val estimate=minOf(local,p10+6f,maxOf(quiet+1f,local-9f))
-                maxOf(estimate,minOf(-60f,p95-42f))
+                maxOf(estimate,minOf(p10-1f,p95-32f),minOf(-60f,p95-42f))
             }else minOf(local,p10+6f)
             for (i in b until minOf(b + block, n)) floor[i] = f
             b += block
