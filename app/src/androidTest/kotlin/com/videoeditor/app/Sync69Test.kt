@@ -154,7 +154,7 @@ class Sync69Test{
             val src=Pushed.file("clock$name.mp4") ?: error("Missing clock fixture")
             val output=File(app.filesDir,"shots/clock$name.mp4")
             output.parentFile!!.mkdirs()
-            runBlocking{Exporter(app,null,ExportSpeed.HALF).adjustRate(src,output,207600L){}}
+            runBlocking(kotlinx.coroutines.Dispatchers.Main){Exporter(app,null,ExportSpeed.HALF).adjustRate(src,output,207600L){}}
             val drift=verifyExportClock(output,138400L,true)
             assertEquals(2560 to 1440,readDimensions(app,Uri.fromFile(output)))
             Report.note("V0.70 2K 1.5x audio $name video 207.6 final difference $drift ms")
