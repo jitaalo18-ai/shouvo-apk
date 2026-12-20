@@ -134,10 +134,25 @@ class ReviewActivity:ComponentActivity(){
     private var video:ExoPlayer?=null
     private var kept by mutableStateOf<List<MsRange>>(emptyList())
     private var analyzing by mutableStateOf(false)
+    private var strength by mutableStateOf(AutoCutStrength.NORMAL)
+    private var scan:AutoCutOutcome.Ready?=null
+    private fun previewCut(level:AutoCutStrength){
+        video?.pause()
+        strength=level
+        val result=scan ?: return
+        val plan=result.planFor(level)
+        if(plan.keep.isEmpty() || plan.removedMs<100){
+            kept=emptyList()
+            note=if(level==AutoCutStrength.TIGHT)"No long pauses found" else "No cuts at this level · Try Tight"
+        }else{
+            kept=plan.keep
+            note="Removed "+formatTime(plan.removedMs)+" · Play to review"
+        }
+    }
     private fun cutSilence(){
         video?.pause()
         note=""
-        if(kept.isNotEmpty()){kept=emptyList();return}
+        if(kept.isNotEmpty()){scan=null;kept=emptyList();return}
         val clip=Clip("review",Track.MAIN,MediaKind.VIDEO,Uri.fromFile(take!!).toString(),
             sourceDurationMs=duration,sourceStartMs=cutStart,sourceEndMs=cutEnd,timelineStartMs=0,hasAudio=true)
         analyzing=true
@@ -146,12 +161,8 @@ class ReviewActivity:ComponentActivity(){
                 when(val result=AutoCutEngine.analyze(this@ReviewActivity,clip){}){
                     is AutoCutOutcome.Unchanged->note=result.message
                     is AutoCutOutcome.Ready->{
-                        val plan=result.planFor(AutoCutStrength.NORMAL)
-                        if(plan.keep.isEmpty() || plan.removedMs<100)note="No long pauses found"
-                        else{
-                            kept=plan.keep
-                            note="Removed "+formatTime(plan.removedMs)+" · Play to review"
-                        }
+                        scan=result
+                        previewCut(strength)
                     }
                 }
             }catch(e:CancellationException){throw e}
@@ -317,7 +328,7 @@ class ReviewActivity:ComponentActivity(){
     }
     @Composable private fun Screen(){
         if(trimming) CutRange(Uri.fromFile(take!!).toString(),duration,cutStart,cutEnd,{trimming=false}){a,b->
-            if(a!=cutStart || b!=cutEnd){kept=emptyList();note=""}
+            if(a!=cutStart || b!=cutEnd){scan=null;kept=emptyList();note=""}
             cutStart=a;cutEnd=b;trimming=false
         }
         val ranges=remember(kept,cutStart,cutEnd){kept.ifEmpty{listOf(MsRange(cutStart,cutEnd))}}
@@ -400,6 +411,12 @@ class ReviewActivity:ComponentActivity(){
                 }
             }else{
                 if(player!=null){
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        for(level in AutoCutStrength.values()){
+                            FilterChip(strength==level,{previewCut(level)},{Text(level.label,fontSize=12.sp)},
+                                Modifier.testTag("silence"+level.label),enabled=!analyzing)
+                        }
+                    }
                     SoundBars(uri,duration,ranges,cursor,"reviewWave"){ms->
                         val i=ranges.indexOfFirst{ms<it.endMs}.let{if(it<0)ranges.lastIndex else it}
                         val r=ranges[i]
@@ -420,7 +437,7 @@ class ReviewActivity:ComponentActivity(){
                     fontSize=13.sp,maxLines=2,modifier=Modifier.padding(vertical=6.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.padding(bottom=12.dp)){
                     if(stage==Stage.REVIEW || stage==Stage.ERROR){
-                        OutlinedButton({video?.stop();kept=emptyList();take?.delete();take=null;stage=Stage.OPENING;request()},enabled=!analyzing){
+                        OutlinedButton({video?.stop();scan=null;kept=emptyList();take?.delete();take=null;stage=Stage.OPENING;request()},enabled=!analyzing){
                             Text(if(stage==Stage.ERROR)"Retry" else "Retake")
                         }
                         if(stage==Stage.REVIEW)Button({

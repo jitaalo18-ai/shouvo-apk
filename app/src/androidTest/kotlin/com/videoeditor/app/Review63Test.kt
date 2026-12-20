@@ -14,6 +14,29 @@ import org.junit.Test
 
 class Review63Test {
     @get:Rule val rule=createComposeRule()
+    @Test fun shortTakeWithClickAndSoftEnding(){
+        val detector=SpeechDetector(16000,VadConfig.narration)
+        fun tone(ms:Int,amplitude:Int){
+            detector.accept(ShortArray(ms*16){(amplitude*kotlin.math.sin(it*2.0*Math.PI*600/16000)).toInt().toShort()})
+        }
+        tone(900,100);tone(700,8000);tone(440,100);tone(20,5000)
+        tone(540,100);tone(100,195);tone(800,100)
+        val result=detector.finish()
+        assertEquals(VadStatus.OK,result.status)
+        assertEquals(2,result.speech.size)
+        val plans=AutoCutStrength.values().map{ AutoCutPlanner.plan(result.speech,0,0,3500,it.config) }
+        for(plan in plans){
+            assertEquals(2,plan.keep.size)
+            assertTrue(plan.keep.first().startMs<=900 && plan.keep.first().endMs>=1600)
+            assertTrue(plan.keep.last().startMs<=2600 && plan.keep.last().endMs>=2700)
+            assertTrue(plan.keep.none{2050 in it.startMs until it.endMs})
+        }
+        assertTrue(plans[0].removedMs<plans[1].removedMs && plans[1].removedMs<plans[2].removedMs)
+        val silence=SpeechDetector(16000,VadConfig.narration)
+        silence.accept(ShortArray(56000))
+        assertEquals(VadStatus.NO_SPEECH,silence.finish().status)
+        Report.note("V0.68 3.5 s click and quiet ending, removed ms "+plans.map{it.removedMs})
+    }
     @Test fun speechAndPauses(){
         val app=Fixtures.target.applicationContext as App
         val info=Fixtures.info("speech_test.mp4")
@@ -27,6 +50,13 @@ class Review63Test {
         assertTrue("Speech fixture: $detected",detected is com.videoeditor.app.media.AutoCutOutcome.Ready)
         val plan=(detected as com.videoeditor.app.media.AutoCutOutcome.Ready).planFor(AutoCutStrength.NORMAL)
         assertTrue(plan.removedMs>=100 && plan.keep.isNotEmpty())
+        val trimmed=clip.copy(sourceStartMs=2257L,sourceEndMs=9503L)
+        val partial=runBlocking{com.videoeditor.app.media.AutoCutEngine.analyze(app,trimmed){}}
+        assertTrue("trimmed $partial",partial is com.videoeditor.app.media.AutoCutOutcome.Ready)
+        val pieces=(partial as com.videoeditor.app.media.AutoCutOutcome.Ready).planFor(AutoCutStrength.NORMAL).keep
+        assertEquals(2,pieces.size)
+        assertEquals(2257L,pieces.first().startMs)
+        assertEquals(9503L,pieces.last().endMs)
         rule.runOnIdle{
             assertFalse(ctl.acceptReview(clip.id,info,cuts=longArrayOf(0,300,200,500)))
             assertEquals(before,ctl.timeline)
@@ -116,7 +146,10 @@ class Review63Test {
         assertTrue(silence.fetchSemanticsNode().boundsInRoot.right<=rule.onNodeWithTag("reviewTrim").fetchSemanticsNode().boundsInRoot.left)
         rule.onNodeWithTag("reviewPlay").performClick()
         rule.waitUntil(20000){visible(hasTestTag("reviewAdvanced"))}
-        Shots.take("review66")
+        rule.onNodeWithTag("silenceGentle").performClick().assert(isSelected() or isOn())
+        rule.onNodeWithTag("silenceTight").performClick().assert(isSelected() or isOn())
+        rule.onNodeWithTag("silenceNormal").performClick().assert(isSelected() or isOn())
+        Shots.take("review68")
         silence.performClick()
         rule.waitUntil(30000){visible(hasTestTag("reviewOK") and isEnabled())}
         if(visible(hasText("Undo Cut")))silence.performClick()

@@ -125,14 +125,19 @@ object AutoCutEngine {
                                     val sb = out.asShortBuffer()
                                     for (i in 0 until frames * channels) floats[i] = sb.get(i) / 32768f
                                 }
+                                // Codec buffers can straddle either trim boundary.
+                                fun frameAt(us:Long)=(((us-info.presentationTimeUs).coerceAtLeast(0)*sampleRate+999999)/1000000).coerceAtMost(frames.toLong()).toInt()
+                                val first=frameAt(startUs)
+                                val count=frameAt(endUs)-first
+                                if(first>0 && count>0)floats.copyInto(floats,0,first*channels,(first+count)*channels)
                                 val ds = downsampler ?: MonoDownsampler(sampleRate, channels).also {
                                     downsampler = it
-                                    detector = SpeechDetector(it.effectiveRate)
-                                    baseUs = info.presentationTimeUs
+                                    detector = SpeechDetector(it.effectiveRate,com.videoeditor.core.VadConfig.narration)
+                                    baseUs = info.presentationTimeUs + first*1000000L/sampleRate
                                 }
-                                val need = ds.maxOut(frames)
+                                val need = ds.maxOut(count)
                                 if (shorts.size < need) shorts = ShortArray(need)
-                                val n = ds.process(floats, frames, shorts)
+                                val n = ds.process(floats, count, shorts)
                                 detector?.accept(shorts, n)
                                 val span = (endUs - startUs).coerceAtLeast(1)
                                 onProgress(((info.presentationTimeUs - startUs).toFloat() / span).coerceIn(0f, 1f))

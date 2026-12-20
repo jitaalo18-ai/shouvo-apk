@@ -32,7 +32,13 @@ data class VadConfig(
      */
     val gapVetoAboveFloorDb: Float = 15f,
     val gapVetoBelowSpeechDb: Float = 30f,
-)
+    val localPauses: Boolean = false,
+) {
+    companion object {
+        val narration = VadConfig(localPauses=true, minSpeechMs=80, fillGapMs=140,
+            onMarginDb=7f, offMarginDb=4f, edgeMarginDb=7f, absoluteMinDb=-62f)
+    }
+}
 
 data class VadResult(val status: VadStatus, val speech: List<MsRange>, val analyzedMs: Long)
 
@@ -116,7 +122,9 @@ class SpeechDetector(private val sampleRate: Int, private val cfg: VadConfig = V
         val db = bandDb.copyOf(n)
         val sorted = db.copyOf().also { it.sort() }
         val p10 = sorted[(n * 0.10f).toInt().coerceIn(0, n - 1)]
-        val p95 = sorted[(n * 0.95f).toInt().coerceIn(0, n - 1)]
+        // In a long quiet take a short phrase may occupy less than five percent.
+        val high = (n * 0.95f).toInt().coerceIn(0, n - 1)
+        val p95 = sorted[if(cfg.localPauses) maxOf(high,n-10) else high]
         if (p95 < cfg.absoluteMinDb) return VadResult(VadStatus.NO_SPEECH, emptyList(), analyzedMs)
         if (p95 - p10 < cfg.minDynamicRangeDb) return VadResult(VadStatus.UNRELIABLE, emptyList(), analyzedMs)
 
@@ -144,6 +152,18 @@ class SpeechDetector(private val sampleRate: Int, private val cfg: VadConfig = V
             on = if (on) v > floor[i] + cfg.offMarginDb && v > cfg.absoluteMinDb
             else v > floor[i] + cfg.onMarginDb && v > cfg.absoluteMinDb
             speech[i] = on
+        }
+        if(cfg.localPauses){
+            // Rescue sustained, low-volume syllables near the background. Do not
+            // join a short impulse to the next word before filtering impulses.
+            var i=0
+            while(i<n){
+                if(db[i] <= maxOf(cfg.absoluteMinDb,floor[i]+4f)){i++;continue}
+                val from=i
+                while(i<n && db[i]>maxOf(cfg.absoluteMinDb,floor[i]+4f))i++
+                if((i-from)*cfg.frameMs>=100)speech.fill(true,from,i)
+            }
+            fillShortRuns(speech,true,3)
         }
         fillShortRuns(speech, false, cfg.fillGapMs / cfg.frameMs)   // bridge tiny gaps inside words
         fillShortRuns(speech, true, cfg.minSpeechMs / cfg.frameMs)  // drop clicks / bumps
@@ -209,7 +229,17 @@ class SpeechDetector(private val sampleRate: Int, private val cfg: VadConfig = V
                 j++
             }
             val interior = i > 0 && j < n
-            if (interior && loudest > vetoThreshold) for (k in i until j) speech[k] = true
+            if(cfg.localPauses){
+                // Protect only sustained audible islands. A single click must
+                // not turn a whole multi-second pause back into speech.
+                var k=i
+                while(k<j){
+                    if(full[k]<=vetoThreshold){k++;continue}
+                    val start=k
+                    while(k<j && full[k]>vetoThreshold)k++
+                    if((k-start)*cfg.frameMs>=80)speech.fill(true,start,k)
+                }
+            }else if (interior && loudest > vetoThreshold) for (k in i until j) speech[k] = true
             i = j
         }
     }
