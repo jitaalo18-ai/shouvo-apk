@@ -25,13 +25,18 @@ sealed class AutoCutOutcome {
      * sample); plan it with [planFor] for any strength without analysing again.
      */
     data class Ready(val clip: Clip, val speech: List<MsRange>, val baseSourceMs: Long) : AutoCutOutcome() {
-        // My Review uses shorter, asymmetric margins for close-mic narration.
+        // Tight keeps shorter, asymmetric margins around each phrase.
         fun deepPlan():AutoCutPlan = AutoCutPlanner.plan(speech,baseSourceMs,
             clip.sourceStartMs,clip.sourceEndMs,com.videoeditor.core.AutoCutConfig(
                 minSilenceMs=180,padBeforeMs=45,padAfterMs=65,minSegmentMs=100))
 
         fun planFor(strength: AutoCutStrength): AutoCutPlan =
-            AutoCutPlanner.plan(speech, baseSourceMs, clip.sourceStartMs, clip.sourceEndMs, strength.config)
+            when(strength){
+                AutoCutStrength.TIGHT -> deepPlan()
+                AutoCutStrength.NORMAL -> AutoCutPlanner.plan(speech,baseSourceMs,clip.sourceStartMs,clip.sourceEndMs,
+                    com.videoeditor.core.AutoCutConfig(minSilenceMs=260,padBeforeMs=70,padAfterMs=100,minSegmentMs=100))
+                AutoCutStrength.GENTLE -> AutoCutPlanner.plan(speech,baseSourceMs,clip.sourceStartMs,clip.sourceEndMs,strength.config)
+            }
     }
     /** Nothing was changed; [message] tells the user why. */
     data class Unchanged(val message: String) : AutoCutOutcome()

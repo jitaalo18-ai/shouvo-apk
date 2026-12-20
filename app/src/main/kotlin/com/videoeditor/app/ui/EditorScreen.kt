@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -756,18 +757,27 @@ private fun StretchSlider(label: String, value: Float, onChange: (Float) -> Unit
  */
 @Composable
 private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
-    val plan = remember(review, ctl.autoCutStrength) { review.planFor(ctl.autoCutStrength) }
+    PauseDialog(review,ctl.autoCutStrength,ctl::cancelAutoCut){level->
+        ctl.autoCutStrength=level
+        ctl.applyAutoCut()
+    }
+}
+
+@Composable
+internal fun PauseDialog(review:AutoCutOutcome.Ready,initial:AutoCutStrength,cancel:()->Unit,confirm:(AutoCutStrength)->Unit) {
+    var level by remember(review){mutableStateOf(initial)}
+    val plan = remember(review,level) { review.planFor(level) }
     val clip = review.clip
-    Dialog(onDismissRequest = { ctl.cancelAutoCut() }) {
+    Dialog(onDismissRequest = { cancel() }) {
         Surface(shape = RoundedCornerShape(16.dp), color = Panel, modifier = Modifier.testTag("autocutSheet")) {
-            Column(Modifier.padding(20.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
                 Text("AutoCut \u2014 remove pauses", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Spacer(Modifier.height(4.dp))
                 Text("Parts where nobody speaks are removed. The video file itself is not changed.", fontSize = 12.sp, color = Color.Gray)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (strength in AutoCutStrength.values()) {
-                        val chosen = strength == ctl.autoCutStrength
+                        val chosen = strength == level
                         Text(
                             strength.label,
                             fontSize = 13.sp,
@@ -776,7 +786,7 @@ private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(if (chosen) Color.White else Color(0xFF2C2F37))
-                                .clickable { ctl.autoCutStrength = strength }
+                                .clickable { level = strength }
                                 .padding(horizontal = 14.dp, vertical = 7.dp)
                                 .testTag("autocut_${strength.name}"),
                         )
@@ -798,7 +808,7 @@ private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
                 Text(
                     String.format(
                         java.util.Locale.US, "Removes %.1f s in %d places \u00B7 %s \u2192 %s",
-                        plan.removedMs / 1000f, plan.cuts + if (plan.keep.firstOrNull()?.startMs != clip.sourceStartMs) 1 else 0,
+                        plan.removedMs / 1000f, plan.cuts + listOf(plan.keep.firstOrNull()?.startMs != clip.sourceStartMs, plan.keep.lastOrNull()?.endMs != clip.sourceEndMs).count { it },
                         formatTime(clip.durationMs), formatTime(newLength),
                     ),
                     fontSize = 13.sp,
@@ -806,11 +816,11 @@ private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { ctl.cancelAutoCut() }) { Text("Cancel") }
+                    TextButton(onClick = { cancel() },modifier=Modifier.testTag("autocutCancel")) { Text("Cancel") }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        onClick = { ctl.applyAutoCut() },
-                        enabled = plan.removedMs >= 100,
+                        onClick = { confirm(level) },
+                        enabled = plan.keep.isNotEmpty() && plan.removedMs >= 60,
                         modifier = Modifier.testTag("autocutApply"),
                     ) { Text("Apply") }
                 }

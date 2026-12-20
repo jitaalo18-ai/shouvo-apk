@@ -459,7 +459,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             return
         }
         val plan = review.planFor(autoCutStrength)
-        if (plan.keep.isEmpty() || plan.removedMs < 100) {
+        if (plan.keep.isEmpty() || plan.removedMs < 60) {
             message = "Nothing to remove at this strength. Nothing was changed."
             return
         }

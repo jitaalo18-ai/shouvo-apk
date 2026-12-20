@@ -59,6 +59,29 @@ class Review63Test {
         assertEquals(listOf(MsRange(810,1275),MsRange(1405,1930)),result.deepPlan().keep)
         assertEquals(130L,result.deepPlan().removedMs)
     }
+    @Test fun pauseDialogPreviewAndCancel(){
+        val clip=com.videoeditor.app.data.clipFrom(Fixtures.info("speech_test.mp4"),Track.MAIN)
+        val result=runBlocking{com.videoeditor.app.media.AutoCutEngine.analyze(Fixtures.target,clip){}} as com.videoeditor.app.media.AutoCutOutcome.Ready
+        var chosen:AutoCutStrength?=null
+        var cancelled=false
+        rule.setContent{AppTheme{PauseDialog(result,AutoCutStrength.NORMAL,{cancelled=true}){chosen=it}}}
+        fun click(s:String)=rule.onNodeWithTag("autocut"+s).performClick()
+        fun summary()=rule.onNodeWithTag("autocutSummary").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
+        val normal=summary()
+        Thread.sleep(400)
+        Shots.take("pause68")
+        click("_GENTLE")
+        assertNotEquals(normal,summary())
+        click("_TIGHT")
+        assertNotEquals(normal,summary())
+        click("Cancel")
+        rule.runOnIdle{assertTrue(cancelled);assertNull(chosen)}
+        click("_NORMAL")
+        assertEquals(normal,summary())
+        click("_TIGHT")
+        click("Apply")
+        rule.runOnIdle{assertEquals(AutoCutStrength.TIGHT,chosen)}
+    }
     @Test fun speechAndPauses(){
         val app=Fixtures.target.applicationContext as App
         val info=Fixtures.info("speech_test.mp4")
@@ -76,7 +99,10 @@ class Review63Test {
         val partial=runBlocking{com.videoeditor.app.media.AutoCutEngine.analyze(app,trimmed){}}
         assertTrue("trimmed $partial",partial is com.videoeditor.app.media.AutoCutOutcome.Ready)
         val pieces=(partial as com.videoeditor.app.media.AutoCutOutcome.Ready).deepPlan().keep
-        assertEquals(2,pieces.size)
+        // Fixture has two gaps at 4.0–6.5 s and 9.0–9.3 s (verified from PCM).
+        assertEquals(3,pieces.size)
+        assertTrue(pieces.none{5000L in it.startMs until it.endMs || 9150L in it.startMs until it.endMs})
+        assertTrue(pieces.any{9400L in it.startMs until it.endMs})
         assertEquals(2257L,pieces.first().startMs)
         assertEquals(9503L,pieces.last().endMs)
         rule.runOnIdle{
@@ -175,6 +201,10 @@ class Review63Test {
         Shots.take("review68")
         silence.performClick()
         rule.waitUntil(30000){visible(hasTestTag("reviewOK") and isEnabled())}
+        if(visible(hasTestTag("autocutSheet"))){
+            rule.onNodeWithTag("autocut_TIGHT").performClick()
+            rule.onNodeWithTag("autocutApply").performClick()
+        }
         if(visible(hasText("Undo Cut")))silence.performClick()
         assertEquals(before,ctl.timeline)
         rule.onNodeWithTag("reviewOK").performClick()

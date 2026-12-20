@@ -14,6 +14,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.videoeditor.core.MsRange
+import com.videoeditor.core.AutoCutStrength
 import com.videoeditor.core.Track
 import com.videoeditor.core.MediaKind
 import com.videoeditor.app.media.AutoCutEngine
@@ -133,6 +134,8 @@ class ReviewActivity:ComponentActivity(){
     private var video:ExoPlayer?=null
     private var kept by mutableStateOf<List<MsRange>>(emptyList())
     private var analyzing by mutableStateOf(false)
+    private var pauseReview by mutableStateOf<AutoCutOutcome.Ready?>(null)
+    private var level by mutableStateOf(AutoCutStrength.NORMAL)
     private fun cutSilence(){
         video?.pause()
         note=""
@@ -145,12 +148,8 @@ class ReviewActivity:ComponentActivity(){
                 when(val result=AutoCutEngine.analyze(this@ReviewActivity,clip){}){
                     is AutoCutOutcome.Unchanged->note=result.message
                     is AutoCutOutcome.Ready->{
-                        val plan=result.deepPlan()
-                        if(plan.keep.isEmpty() || plan.removedMs<60)note="No long pauses found"
-                        else{
-                            kept=plan.keep
-                            note="Removed "+formatTime(plan.removedMs)+" · Play to review"
-                        }
+                        video?.pause()
+                        pauseReview=result
                     }
                 }
             }catch(e:CancellationException){throw e}
@@ -227,6 +226,7 @@ class ReviewActivity:ComponentActivity(){
         if(stage in listOf(Stage.LIVE,Stage.PAUSED,Stage.STARTING)){stage=Stage.SAVING;recording?.stop()}
     }
     private fun toggle(){
+        if(analyzing || pauseReview!=null)return
         when(stage){
             Stage.READY->record()
             Stage.LIVE->{recording?.pause();stage=Stage.PAUSED}
@@ -315,6 +315,15 @@ class ReviewActivity:ComponentActivity(){
         super.onDestroy()
     }
     @Composable private fun Screen(){
+        pauseReview?.let{result->
+            PauseDialog(result,level,{pauseReview=null}){choice->
+                val plan=result.planFor(choice)
+                level=choice
+                kept=plan.keep
+                note="Removed "+formatTime(plan.removedMs)+" · Play to review"
+                pauseReview=null
+            }
+        }
         if(trimming) CutRange(Uri.fromFile(take!!).toString(),duration,cutStart,cutEnd,{trimming=false}){a,b->
             if(a!=cutStart || b!=cutEnd){kept=emptyList();note=""}
             cutStart=a;cutEnd=b;trimming=false
