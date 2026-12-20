@@ -142,15 +142,41 @@ private fun EditBox(title:String,cancel:()->Unit,body:@Composable ColumnScope.()
     }
 }
 @Composable internal fun ClipZoom(initialStart:Int,initialEnd:Int,cancel:()->Unit,apply:(Int,Int)->Unit){
-    var start by remember{mutableIntStateOf(initialStart)}
-    var end by remember{mutableIntStateOf(initialEnd)}
+    val context=LocalContext.current.applicationContext
+    val prefs=remember(context){context.getSharedPreferences("zoom_presets",android.content.Context.MODE_PRIVATE)}
+    fun saved(mode:String):Pair<Int,Int>?{
+        val a=prefs.getInt(mode+"_start",0)
+        val b=prefs.getInt(mode+"_end",0)
+        if(a !in 1..400 || b !in 1..400)return null
+        return a to b
+    }
+    val initial=remember(initialStart,initialEnd){
+        val current=initialStart to initialEnd
+        if(current==(100 to 100))saved(prefs.getString("last","in") ?: "in") ?: current
+        else current
+    }
+    var start by remember(initial){mutableIntStateOf(initial.first)}
+    var end by remember(initial){mutableIntStateOf(initial.second)}
     var editingStart by remember{mutableStateOf(true)}
     fun change(value:Int){if(editingStart)start=value else end=value}
     fun direction(inward:Boolean){
+        if(start!=end && (start<end)==inward)return
+        val pair=saved(if(inward)"in" else "out")
+        if(pair!=null){
+            start=pair.first
+            end=pair.second
+            return
+        }
         if(start==end){
             if(start<=350)end=start+50 else start=end-50
         }
         if((start<end)!=inward){val tmp=start;start=end;end=tmp}
+    }
+    fun confirm(){
+        val mode=when{start<end->"in";start>end->"out";else->"fixed"}
+        prefs.edit().putInt(mode+"_start",start).putInt(mode+"_end",end)
+            .putString("last",mode).apply()
+        apply(start,end)
     }
     EditBox("Zoom",cancel){
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -183,7 +209,7 @@ private fun EditBox(title:String,cancel:()->Unit,body:@Composable ColumnScope.()
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             TextButton(cancel){Text("Cancel")}
             TextButton({start=100;end=100;editingStart=true}){Text("Reset")}
-            Button({apply(start,end)},Modifier.testTag("zoomApply")){Text("Apply")}
+            Button({confirm()},Modifier.testTag("zoomApply")){Text("Apply")}
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.videoeditor.app
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.videoeditor.app.ui.*
@@ -12,7 +13,40 @@ import org.junit.Test
 
 class Trim65Test {
     @get:Rule val rule=createComposeRule()
+    @Test fun rememberZoomByDirection(){
+        val prefs=Fixtures.target.getSharedPreferences("zoom_presets",0)
+        prefs.edit().clear().commit()
+        var generation by mutableIntStateOf(0)
+        var existing by mutableStateOf(false)
+        var applied=0
+        try{
+            rule.setContent{AppTheme{key(generation){
+                ClipZoom(if(existing)75 else 100,if(existing)125 else 100,{generation++}){_,_->applied++;generation++}
+            }}}
+            fun hit(tag:String){rule.onNodeWithTag("zoom"+tag).performClick();rule.waitForIdle()}
+            fun scale(s:String){rule.onNodeWithText("Scale   "+s).assertIsDisplayed()}
+            hit("Start");hit("50");hit("End");hit("100");hit("Apply")
+            scale("50% → 100%")
+            Thread.sleep(350)
+            Shots.take("preset69")
+            hit("Out");hit("Start");hit("150");hit("End");hit("75");hit("Apply")
+            scale("150% → 75%")
+            hit("In");scale("50% → 100%")
+            hit("Start");hit("75")
+            rule.onNodeWithText("Cancel").performClick()
+            scale("150% → 75%")
+            hit("In");scale("50% → 100%")
+            hit("End");hit("125");hit("Apply")
+            scale("50% → 125%")
+            hit("Out");scale("150% → 75%")
+            rule.runOnIdle{existing=true;generation++}
+            scale("75% → 125%")
+            assertEquals(3,applied)
+            Report.note("V0.69 Zoom defaults: both directions, Cancel, update and existing clip passed")
+        }finally{prefs.edit().clear().commit()}
+    }
     @Test fun handlesZoomAndUndo(){
+        Fixtures.target.getSharedPreferences("zoom_presets",0).edit().clear().commit()
         val app=Fixtures.target.applicationContext as App
         val info=Fixtures.info("portrait_test.mp4")
         val id=runBlocking{app.projects.create(listOf(info,info))}
