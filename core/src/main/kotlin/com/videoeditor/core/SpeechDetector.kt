@@ -35,7 +35,7 @@ data class VadConfig(
     val localPauses: Boolean = false,
 ) {
     companion object {
-        val narration = VadConfig(localPauses=true, minSpeechMs=80, fillGapMs=140,
+        val narration = VadConfig(localPauses=true, minSpeechMs=80, fillGapMs=100, noiseWindowMs=4000,
             onMarginDb=7f, offMarginDb=4f, edgeMarginDb=7f, absoluteMinDb=-62f)
     }
 }
@@ -140,7 +140,14 @@ class SpeechDetector(private val sampleRate: Int, private val cfg: VadConfig = V
             val to = minOf(n, centre + half)
             val win = db.copyOfRange(from, to).also { it.sort() }
             val local = win[(win.size * 0.10f).toInt().coerceIn(0, win.size - 1)]
-            val f = minOf(local, p10 + 6f)
+            // In edited narration the remaining pauses can be less than 10%
+            // of a window. Recheck its quietest sustained 100 ms, rejecting
+            // isolated digital dropouts and bounding the correction.
+            val f = if(cfg.localPauses){
+                val quiet=win[minOf(4,win.lastIndex)]
+                val estimate=minOf(local,p10+6f,maxOf(quiet+1f,local-9f))
+                maxOf(estimate,minOf(-60f,p95-42f))
+            }else minOf(local,p10+6f)
             for (i in b until minOf(b + block, n)) floor[i] = f
             b += block
         }

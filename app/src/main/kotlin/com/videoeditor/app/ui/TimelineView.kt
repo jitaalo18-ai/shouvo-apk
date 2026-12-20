@@ -1,6 +1,7 @@
 package com.videoeditor.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -336,7 +337,16 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
             fun finish(){shift=0f;ctl.endGesture()}
             for(left in listOf(true,false))key(left){
                 val anchor=if(left)x-widthPx else x+target.durationMs*pxPerMs
-                TrimHandle(Modifier.offset{IntOffset((anchor+shift).roundToInt()-scroll.value,top)}.height(MAIN_HEIGHT)
+                TrimHandle(Modifier.offset{
+                    val raw=(anchor+shift).roundToInt()-scroll.value
+                    // Keep a partially visible edge reachable beside Android's back gesture.
+                    val bounded=when{
+                        left && raw<0 && raw>=-widthPx && raw+widthPx+target.durationMs*pxPerMs>=widthPx -> 0
+                        !left && raw<=viewportPx && raw+widthPx>viewportPx && raw-target.durationMs*pxPerMs<=viewportPx-widthPx -> (viewportPx-widthPx).roundToInt()
+                        else -> raw
+                    }
+                    IntOffset(bounded,top)
+                }.height(MAIN_HEIGHT).systemGestureExclusion()
                     .zIndex(4f).clip(RoundedCornerShape(5.dp)).testTag(if(left)"trimStart" else "trimEnd"),
                     width=w,onEnd={finish()}){start,moved->
                     if(start){
@@ -876,7 +886,7 @@ private fun TrimHandle(
                         var moved = 0f
                         val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
                             change.consume()
-                            moved = over
+                            moved = change.position.x-down.position.x
                         }
                         if (drag != null) {
                             started = true

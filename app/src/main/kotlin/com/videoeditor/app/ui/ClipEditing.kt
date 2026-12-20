@@ -5,6 +5,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import kotlin.math.roundToLong
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.videoeditor.app.media.Waveforms
@@ -73,15 +77,57 @@ private fun EditBox(title:String,cancel:()->Unit,body:@Composable ColumnScope.()
         AndroidView(factory={context->PlayerView(context).apply{useController=false;player=view}},
             modifier=Modifier.height(188.dp).fillMaxWidth())
         Text("Start  ${formatTime(a)}     End  ${formatTime(b)}",fontSize=14.sp)
-        SoundBars(uri,total,listOf(MsRange(a,b)),cursor,"trimWave"){seek(it.coerceIn(a,b-1))}
-        RangeSlider(value=a.toFloat()..b.toFloat(),valueRange=0f..total.toFloat(),modifier=Modifier.testTag("cutRange"),
-            onValueChange={r->
-                if(abs(r.start-a.toFloat())>abs(r.endInclusive-b.toFloat())){
-                    a=r.start.toLong().coerceIn(0,(b-100).coerceAtLeast(0));seek(a)
-                }else{
-                    b=r.endInclusive.toLong().coerceIn((a+100).coerceAtMost(total),total);seek(b-35)
+        // Keep the same slider and accessible actions. Lock the touched edge
+        // for a whole gesture, including drags beginning on the waveform.
+        Column(Modifier.fillMaxWidth().pointerInput(uri,total){
+            awaitEachGesture{
+                val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+                val span=(size.width-20.dp.toPx()).coerceAtLeast(1f)
+                val start=a
+                val end=b
+                val x=down.position.x
+                val l=10.dp.toPx()+span*start/total
+                val r=10.dp.toPx()+span*end/total
+                val left=abs(x-l)<=abs(x-r)
+                val edge=if(left)l else r
+                if(abs(x-edge)<=26.dp.toPx()){
+                    val wave=down.position.y<48.dp.toPx()
+                    down.consume()
+                    var dragged=false
+                    while(true){
+                        val event=awaitPointerEvent(PointerEventPass.Initial)
+                        val move=event.changes.firstOrNull{it.id==down.id} ?: break
+                        move.consume()
+                        val dx=move.position.x-x
+                        if(abs(dx)>2.dp.toPx())dragged=true
+                        if(dragged){
+                            val delta=(dx.toDouble()*total/span).roundToLong()
+                            if(left){
+                                a=(start+delta).coerceIn(0L,(end-100).coerceAtLeast(0L))
+                                seek(a)
+                            }else{
+                                b=(end+delta).coerceIn((start+100).coerceAtMost(total),total)
+                                seek(b-35)
+                            }
+                        }
+                        if(!move.pressed){
+                            if(!dragged && wave)seek(((x-10.dp.toPx())/span*total).toLong().coerceIn(a,b-1))
+                            break
+                        }
+                    }
                 }
-            })
+            }
+        }){
+            SoundBars(uri,total,listOf(MsRange(a,b)),cursor,"trimWave"){seek(it.coerceIn(a,b-1))}
+            RangeSlider(value=a.toFloat()..b.toFloat(),valueRange=0f..total.toFloat(),modifier=Modifier.testTag("cutRange"),
+                onValueChange={r->
+                    if(abs(r.start-a.toFloat())>abs(r.endInclusive-b.toFloat())){
+                        a=r.start.toLong().coerceIn(0,(b-100).coerceAtLeast(0));seek(a)
+                    }else{
+                        b=r.endInclusive.toLong().coerceIn((a+100).coerceAtMost(total),total);seek(b-35)
+                    }
+                })
+        }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
             TextButton({if(playing){view.pause();cursor=view.currentPosition;playing=false} else {if(cursor !in a until (b-50))view.seekTo(a);view.play();playing=true}}){
                 Text(if(playing)"Pause" else "Play cut")

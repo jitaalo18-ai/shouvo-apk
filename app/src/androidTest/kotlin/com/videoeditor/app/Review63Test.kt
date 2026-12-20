@@ -37,6 +37,14 @@ class Review63Test {
         assertEquals(VadStatus.NO_SPEECH,silence.finish().status)
         Report.note("V0.68 3.5 s click and quiet ending, removed ms "+plans.map{it.removedMs})
     }
+    @Test fun shortInternalPause(){
+        val clip=com.videoeditor.app.data.clipFrom(Fixtures.info("speech_test.mp4"),Track.MAIN).copy(sourceStartMs=810,sourceEndMs=1930)
+        val result=com.videoeditor.app.media.AutoCutOutcome.Ready(clip,
+            listOf(MsRange(0,400),MsRange(640,1120)),810)
+        assertEquals(0L,result.planFor(AutoCutStrength.NORMAL).removedMs)
+        assertEquals(listOf(MsRange(810,1275),MsRange(1405,1930)),result.deepPlan().keep)
+        assertEquals(130L,result.deepPlan().removedMs)
+    }
     @Test fun speechAndPauses(){
         val app=Fixtures.target.applicationContext as App
         val info=Fixtures.info("speech_test.mp4")
@@ -53,7 +61,7 @@ class Review63Test {
         val trimmed=clip.copy(sourceStartMs=2257L,sourceEndMs=9503L)
         val partial=runBlocking{com.videoeditor.app.media.AutoCutEngine.analyze(app,trimmed){}}
         assertTrue("trimmed $partial",partial is com.videoeditor.app.media.AutoCutOutcome.Ready)
-        val pieces=(partial as com.videoeditor.app.media.AutoCutOutcome.Ready).planFor(AutoCutStrength.NORMAL).keep
+        val pieces=(partial as com.videoeditor.app.media.AutoCutOutcome.Ready).deepPlan().keep
         assertEquals(2,pieces.size)
         assertEquals(2257L,pieces.first().startMs)
         assertEquals(9503L,pieces.last().endMs)
@@ -139,16 +147,17 @@ class Review63Test {
             swipe(androidx.compose.ui.geometry.Offset(width*.04f,center.y),androidx.compose.ui.geometry.Offset(width*.31f,center.y),350)
         }
         rule.waitUntil(20000){visible(hasTestTag("trimWave"))}
-        Shots.take("trim66")
+        // A second left-to-right drag, directly on the audio strip.
+        rule.onNodeWithTag("trimWave").performTouchInput{
+            swipe(androidx.compose.ui.geometry.Offset(width*.30f,center.y),androidx.compose.ui.geometry.Offset(width*.43f,center.y),320)
+        }
+        Shots.take("trim68")
         rule.onNodeWithTag("cutApply").performClick()
         rule.waitUntil(20000){visible(hasTestTag("reviewWave"))}
         val silence=rule.onNodeWithTag("reviewSilence")
         assertTrue(silence.fetchSemanticsNode().boundsInRoot.right<=rule.onNodeWithTag("reviewTrim").fetchSemanticsNode().boundsInRoot.left)
         rule.onNodeWithTag("reviewPlay").performClick()
         rule.waitUntil(20000){visible(hasTestTag("reviewAdvanced"))}
-        rule.onNodeWithTag("silenceGentle").performClick().assert(isSelected() or isOn())
-        rule.onNodeWithTag("silenceTight").performClick().assert(isSelected() or isOn())
-        rule.onNodeWithTag("silenceNormal").performClick().assert(isSelected() or isOn())
         Shots.take("review68")
         silence.performClick()
         rule.waitUntil(30000){visible(hasTestTag("reviewOK") and isEnabled())}
@@ -163,7 +172,7 @@ class Review63Test {
             assertEquals(before.main.last().id,m.last().id)
             assertEquals("My Review",m[1].name)
             assertTrue(m[1].hasAudio)
-            assertTrue("Trim applied before replace",m[1].sourceStartMs>0)
+            assertTrue("Trim applied before replace",m[1].sourceStartMs>m[1].sourceDurationMs*.35)
             assertEquals(first.timelineEndMs,m[1].timelineStartMs)
             assertEquals(m[1].timelineEndMs,m.last().timelineStartMs)
             assertEquals(0,ctl.timeline.track(Track.OVERLAY).size)

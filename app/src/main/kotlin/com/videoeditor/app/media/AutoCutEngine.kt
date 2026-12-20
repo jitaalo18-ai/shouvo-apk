@@ -25,6 +25,11 @@ sealed class AutoCutOutcome {
      * sample); plan it with [planFor] for any strength without analysing again.
      */
     data class Ready(val clip: Clip, val speech: List<MsRange>, val baseSourceMs: Long) : AutoCutOutcome() {
+        // My Review uses shorter, asymmetric margins for close-mic narration.
+        fun deepPlan():AutoCutPlan = AutoCutPlanner.plan(speech,baseSourceMs,
+            clip.sourceStartMs,clip.sourceEndMs,com.videoeditor.core.AutoCutConfig(
+                minSilenceMs=180,padBeforeMs=45,padAfterMs=65,minSegmentMs=100))
+
         fun planFor(strength: AutoCutStrength): AutoCutPlan =
             AutoCutPlanner.plan(speech, baseSourceMs, clip.sourceStartMs, clip.sourceEndMs, strength.config)
     }
@@ -158,8 +163,8 @@ object AutoCutEngine {
                         AutoCutOutcome.Unchanged("Speech could not be separated from the background reliably, so nothing was removed.")
                     VadStatus.OK -> {
                         val ready = AutoCutOutcome.Ready(clip, result.speech, baseUs / 1000)
-                        val tight = ready.planFor(AutoCutStrength.TIGHT)
-                        if (tight.keep.isEmpty() || tight.removedMs < 100) {
+                        val tight = ready.deepPlan()
+                        if (tight.keep.isEmpty() || tight.removedMs < 60) {
                             AutoCutOutcome.Unchanged("No pauses long enough to remove were found. Nothing was changed.")
                         } else {
                             ready
