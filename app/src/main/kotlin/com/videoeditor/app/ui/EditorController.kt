@@ -1129,7 +1129,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             if(cuts.isEmpty() || cuts.size%2!=0)return false
             val keep=cuts.asList().chunked(2).map{com.videoeditor.core.MsRange(it[0],it[1])}
             val result=TimelineOps.applyKeepRanges(edited,fresh.id,keep,::newClipId)
-            if(!result.changed)return false
+            if(!result.changed && keep!=listOf(com.videoeditor.core.MsRange(start,end)))return false
             edited=result.timeline
         }
         player.pause()

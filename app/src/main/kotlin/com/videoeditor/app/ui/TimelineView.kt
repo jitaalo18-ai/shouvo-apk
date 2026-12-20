@@ -348,7 +348,7 @@ fun TimelineView(ctl: EditorController, modifier: Modifier = Modifier, onAddMedi
                     IntOffset(bounded,top)
                 }.height(MAIN_HEIGHT).systemGestureExclusion()
                     .zIndex(4f).clip(RoundedCornerShape(5.dp)).testTag(if(left)"trimStart" else "trimEnd"),
-                    width=w,onEnd={finish()}){start,moved->
+                    width=w,side=left,onEnd={finish()}){start,moved->
                     if(start){
                         ctl.player.pause()
                         ctl.dismissKeyframeJoystick()
@@ -865,6 +865,7 @@ private fun ChipView(
 private fun TrimHandle(
     modifier: Modifier,
     width: Dp = HANDLE_WIDTH,
+    side: Boolean? = null,
     onEnd: () -> Unit = {},
     onDrag: (start: Boolean, movedPx: Float) -> Unit,
 ) {
@@ -874,7 +875,7 @@ private fun TrimHandle(
         modifier
             .width(width)
             .fillMaxHeight()
-            .background(Color.White)
+
             .pointerInput(Unit) {
                 // Written out (not detectHorizontalDragGestures) so the end of the drag is always
                 // reported - also when the gesture is cancelled or this node goes away mid-drag.
@@ -903,9 +904,12 @@ private fun TrimHandle(
                     }
                 }
             },
-        contentAlignment = Alignment.Center,
+        contentAlignment = when(side){true->Alignment.CenterEnd;false->Alignment.CenterStart;null->Alignment.Center},
     ) {
-        Box(Modifier.width(3.dp).height(14.dp).background(Color.Black, RoundedCornerShape(2.dp)))
+        Box(Modifier.width(if(side==null)width else 15.dp).fillMaxHeight()
+            .background(Color.White,RoundedCornerShape(4.dp)),contentAlignment=Alignment.Center){
+            Box(Modifier.width(2.dp).height(13.dp).background(Color.Black, RoundedCornerShape(2.dp)))
+        }
     }
 }
 

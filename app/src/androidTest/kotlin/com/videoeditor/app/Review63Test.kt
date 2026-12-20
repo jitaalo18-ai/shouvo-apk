@@ -55,9 +55,9 @@ class Review63Test {
         val clip=com.videoeditor.app.data.clipFrom(Fixtures.info("speech_test.mp4"),Track.MAIN).copy(sourceStartMs=810,sourceEndMs=1930)
         val result=com.videoeditor.app.media.AutoCutOutcome.Ready(clip,
             listOf(MsRange(0,400),MsRange(640,1120)),810)
-        assertEquals(0L,result.planFor(AutoCutStrength.NORMAL).removedMs)
-        assertEquals(listOf(MsRange(810,1275),MsRange(1405,1930)),result.deepPlan().keep)
-        assertEquals(130L,result.deepPlan().removedMs)
+        assertEquals(190L,result.planFor(AutoCutStrength.NORMAL).removedMs)
+        assertEquals(listOf(MsRange(810,1220),MsRange(1440,1930)),result.deepPlan().keep)
+        assertEquals(220L,result.deepPlan().removedMs)
     }
     @Test fun pauseDialogPreviewAndCancel(){
         val clip=com.videoeditor.app.data.clipFrom(Fixtures.info("speech_test.mp4"),Track.MAIN)

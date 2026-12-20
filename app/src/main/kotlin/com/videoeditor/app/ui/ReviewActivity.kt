@@ -75,7 +75,7 @@ internal fun rememberReviewLauncher(ctl:EditorController,app:App):(Clip)->Unit {
     }
     return {clip->
         ctl.player.pause()
-        launch.launch(Intent(app,ReviewActivity::class.java).putExtra("clip",clip.id).putExtra("label",clip.name))
+        launch.launch(Intent(app,ReviewActivity::class.java).putExtra("clip",clip.id).putExtra("label",clip.name).putExtra("uhd",ctl.resolution==com.videoeditor.app.media.ExportSize.UHD))
     }
 }
 
@@ -184,7 +184,9 @@ class ReviewActivity:ComponentActivity(){
                 provider=cp
                 cp.unbindAll()
                 val live=Preview.Builder().build().apply{setSurfaceProvider(preview.surfaceProvider)}
-                val selector=QualitySelector.fromOrderedList(listOf(Quality.FHD,Quality.HD,Quality.SD),FallbackStrategy.higherQualityOrLowerThan(Quality.SD))
+                val preferred=if(intent.getBooleanExtra("uhd",false))listOf(Quality.UHD,Quality.FHD,Quality.HD,Quality.SD)
+                    else listOf(Quality.FHD,Quality.HD,Quality.SD)
+                val selector=QualitySelector.fromOrderedList(preferred,FallbackStrategy.higherQualityOrLowerThan(Quality.SD))
                 val camera=VideoCapture.withOutput(Recorder.Builder().setQualitySelector(selector).build())
                 cp.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,live,camera)
                 capture=camera
@@ -325,7 +327,20 @@ class ReviewActivity:ComponentActivity(){
             }
         }
         if(trimming) CutRange(Uri.fromFile(take!!).toString(),duration,cutStart,cutEnd,{trimming=false}){a,b->
-            if(a!=cutStart || b!=cutEnd){kept=emptyList();note=""}
+            if(kept.isNotEmpty() && (a!=cutStart || b!=cutEnd)){
+                val remaining=kept.mapNotNull{r->
+                    val s=maxOf(a,r.startMs)
+                    val e=minOf(b,r.endMs)
+                    if(e-s>=100)MsRange(s,e) else null
+                }
+                if(remaining.isEmpty()){
+                    note="Trim contains no kept speech. Undo Cut first to restore pauses."
+                    trimming=false
+                    return@CutRange
+                }
+                kept=remaining
+                note="Trimmed · Cut Silence active"
+            }
             cutStart=a;cutEnd=b;trimming=false
         }
         val ranges=remember(kept,cutStart,cutEnd){kept.ifEmpty{listOf(MsRange(cutStart,cutEnd))}}

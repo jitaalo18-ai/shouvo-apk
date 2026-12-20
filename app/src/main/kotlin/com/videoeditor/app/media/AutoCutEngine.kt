@@ -25,18 +25,23 @@ sealed class AutoCutOutcome {
      * sample); plan it with [planFor] for any strength without analysing again.
      */
     data class Ready(val clip: Clip, val speech: List<MsRange>, val baseSourceMs: Long) : AutoCutOutcome() {
-        // Tight keeps shorter, asymmetric margins around each phrase.
-        fun deepPlan():AutoCutPlan = AutoCutPlanner.plan(speech,baseSourceMs,
-            clip.sourceStartMs,clip.sourceEndMs,com.videoeditor.core.AutoCutConfig(
-                minSilenceMs=180,padBeforeMs=45,padAfterMs=65,minSegmentMs=100))
-
-        fun planFor(strength: AutoCutStrength): AutoCutPlan =
-            when(strength){
-                AutoCutStrength.TIGHT -> deepPlan()
-                AutoCutStrength.NORMAL -> AutoCutPlanner.plan(speech,baseSourceMs,clip.sourceStartMs,clip.sourceEndMs,
-                    com.videoeditor.core.AutoCutConfig(minSilenceMs=260,padBeforeMs=70,padAfterMs=100,minSegmentMs=100))
-                AutoCutStrength.GENTLE -> AutoCutPlanner.plan(speech,baseSourceMs,clip.sourceStartMs,clip.sourceEndMs,strength.config)
+        fun deepPlan()=planFor(AutoCutStrength.TIGHT)
+        // All modes exclude the same detected pauses. Vary only the short
+        // consonant protection at each boundary, never bridge a long gap.
+        fun planFor(strength:AutoCutStrength):AutoCutPlan {
+            val margin=when(strength){
+                AutoCutStrength.GENTLE -> 40L
+                AutoCutStrength.NORMAL -> 25L
+                AutoCutStrength.TIGHT -> 10L
             }
+            val keep=speech.mapNotNull{r->
+                val from=maxOf(clip.sourceStartMs,baseSourceMs+r.startMs-margin)
+                val to=minOf(clip.sourceEndMs,baseSourceMs+r.endMs+margin)
+                if(to-from>=100)MsRange(from,to) else null
+            }
+            if(keep.isEmpty())return AutoCutPlan(emptyList(),0,0)
+            return AutoCutPlan(keep,clip.sourceEndMs-clip.sourceStartMs-keep.sumOf{it.lengthMs},keep.size-1)
+        }
     }
     /** Nothing was changed; [message] tells the user why. */
     data class Unchanged(val message: String) : AutoCutOutcome()

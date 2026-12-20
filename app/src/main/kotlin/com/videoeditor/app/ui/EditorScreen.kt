@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -763,9 +764,14 @@ private fun AutoCutSheet(ctl: EditorController, review: AutoCutOutcome.Ready) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun PauseDialog(review:AutoCutOutcome.Ready,initial:AutoCutStrength,cancel:()->Unit,confirm:(AutoCutStrength)->Unit) {
-    var level by remember(review){mutableStateOf(initial)}
+    val context=androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val prefs=remember(context){context.getSharedPreferences("cut_silence",android.content.Context.MODE_PRIVATE)}
+    var level by remember(review){mutableStateOf(AutoCutStrength.values().firstOrNull{
+        it.name==prefs.getString("default",null)
+    } ?: initial)}
     val plan = remember(review,level) { review.planFor(level) }
     val clip = review.clip
     Dialog(onDismissRequest = { cancel() }) {
@@ -786,7 +792,13 @@ internal fun PauseDialog(review:AutoCutOutcome.Ready,initial:AutoCutStrength,can
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(if (chosen) Color.White else Color(0xFF2C2F37))
-                                .clickable { level = strength }
+                                .combinedClickable(onClick={level=strength},
+                                    onLongClickLabel="Save as default",
+                                    onLongClick={
+                                        level=strength
+                                        prefs.edit().putString("default",strength.name).apply()
+                                        android.widget.Toast.makeText(context,strength.label+" saved as default",android.widget.Toast.LENGTH_SHORT).show()
+                                    })
                                 .padding(horizontal = 14.dp, vertical = 7.dp)
                                 .testTag("autocut_${strength.name}"),
                         )

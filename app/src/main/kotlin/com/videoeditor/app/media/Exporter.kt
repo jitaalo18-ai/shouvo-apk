@@ -169,6 +169,12 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
         val transformer = Transformer.Builder(context)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setVideoMimeType(videoMime).apply {
+            if(preset==ExportSize.UHD){
+                val settings=androidx.media3.transformer.VideoEncoderSettings.Builder()
+                    .setBitrate(if(videoMime==MimeTypes.VIDEO_H265)24_000_000 else 38_000_000).build()
+                setEncoderFactory(androidx.media3.transformer.DefaultEncoderFactory.Builder(context)
+                    .setEnableFallback(false).setRequestedVideoEncoderSettings(settings).build())
+            }
             // isolated voices: the picture of the file with the voice file as its sound
             if (timeline.clips.any { voiceOf(it) != null }) setAssetLoaderFactory(voiceAssetLoader(imageExecutor))
         }.build()
@@ -209,6 +215,9 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
                     check(actual==(canvasW to canvasH)){
                         "Encoder returned ${actual.first}×${actual.second} instead of ${canvasW}×${canvasH}. Try a lower resolution."
                     }
+                }
+                if(preset==ExportSize.UHD){
+                    verifyExportClock(outFile,timeline.durationMs,main.any{it.isAudible})
                 }
                 saveToMovies(outFile)
             }
@@ -313,8 +322,12 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
                 matrix
                 })
             }
+            val processors=voice(c,DuckPlan.forClip(c,windows)).toMutableList()
+            if(c.hasAudio && c.kind==MediaKind.VIDEO && (main.size>1 || preset==ExportSize.UHD)){
+                processors.add(ExportClock(c.timelineStartMs,c.timelineEndMs))
+            }
             val item = EditedMediaItem.Builder(mediaItem(c, c.sourceStartMs, c.sourceEndMs))
-                .setEffects(Effects(voice(c,DuckPlan.forClip(c,windows)), videoEffects))
+                .setEffects(Effects(processors, videoEffects))
             if (c.kind == MediaKind.IMAGE) {
                 item.setDurationUs(c.durationMs * 1000).setFrameRate(30)
             }

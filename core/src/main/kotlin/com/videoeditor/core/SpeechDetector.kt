@@ -62,6 +62,7 @@ class SpeechDetector(private val sampleRate: Int, private val cfg: VadConfig = V
     private var bandDb = FloatArray(4096)
     private var fullDb = FloatArray(4096)
     private var frames = 0
+    private var periodic=BooleanArray(4096)
     private val re = FloatArray(fftSize)
     private val im = FloatArray(fftSize)
     private val binLow = (cfg.bandLowHz.toLong() * fftSize / sampleRate).toInt().coerceAtLeast(1)
@@ -110,6 +111,24 @@ class SpeechDetector(private val sampleRate: Int, private val cfg: VadConfig = V
         if (frames == bandDb.size) {
             bandDb = bandDb.copyOf(frames * 2)
             fullDb = fullDb.copyOf(frames * 2)
+        }
+        if(cfg.localPauses){
+            if(periodic.size<=frames)periodic=periodic.copyOf(periodic.size*2)
+            // Look for repeated pitch periods in a short terminal sound. A
+            // handling tap can be loud in the speech band but lacks voicing.
+            if(rmsDb>cfg.absoluteMinDb){
+                for(lag in maxOf(2,sampleRate/410)..minOf(frameLen/2,sampleRate/80) step 2){
+                    var ab=0.0
+                    var aa=0.0
+                    var bb=0.0
+                    for(j in lag until frameLen step 3){
+                        val a=frame[j].toDouble()
+                        val b=frame[j-lag].toDouble()
+                        ab+=a*b;aa+=a*a;bb+=b*b
+                    }
+                    if(ab>0 && ab*ab>0.36*aa*bb){periodic[frames]=true;break}
+                }
+            }
         }
         fullDb[frames] = rmsDb.toFloat()
         bandDb[frames++] = db
@@ -185,6 +204,16 @@ class SpeechDetector(private val sampleRate: Int, private val cfg: VadConfig = V
                 ranges.add(MsRange(start.toLong() * cfg.frameMs, i.toLong() * cfg.frameMs))
                 start = -1
             }
+        }
+        if(cfg.localPauses && ranges.size>1){
+            fun artifact(r:MsRange,gap:Long):Boolean{
+                if(gap<350 || r.lengthMs>420)return false
+                val from=(r.startMs/cfg.frameMs).toInt()
+                val to=(r.endMs/cfg.frameMs).toInt()
+                return (from until to).count{periodic[it]}<2
+            }
+            if(artifact(ranges.last(),ranges.last().startMs-ranges[ranges.lastIndex-1].endMs))ranges.removeAt(ranges.lastIndex)
+            if(ranges.size>1 && artifact(ranges.first(),ranges[1].startMs-ranges.first().endMs))ranges.removeAt(0)
         }
         if (ranges.isEmpty()) return VadResult(VadStatus.NO_SPEECH, emptyList(), analyzedMs)
         return VadResult(VadStatus.OK, ranges, analyzedMs)

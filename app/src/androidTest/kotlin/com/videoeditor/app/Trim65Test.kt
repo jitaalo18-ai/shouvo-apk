@@ -27,6 +27,7 @@ class Trim65Test {
             tag(name).assertIsDisplayed().performTouchInput{swipe(center,center+Offset(sign*width*.8f,0f),320)}
             rule.waitForIdle()
         }
+        rule.waitForIdle();Thread.sleep(350);Shots.take("handles69")
         drag("trimStart",1f)
         val a=ctl.timeline.main.first().sourceStartMs
         assertTrue("Left handle: $a",a>0)
