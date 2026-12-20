@@ -188,7 +188,7 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
             val holder = ProgressHolder()
             while (isActive) {
                 if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
-                    onProgress(holder.progress / 100f)
+                    onProgress(holder.progress / 100f * if(speed==ExportSpeed.ORIGINAL)1f else .80f)
                 }
                 delay(300)
             }
@@ -214,25 +214,83 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
                 transformer.start(composition, outFile.absolutePath)
             }
             progressJob.cancel()
-            onProgress(1f)
-            withContext(Dispatchers.IO) {
+            val finished=if(speed==ExportSpeed.ORIGINAL)outFile else File(context.cacheDir,"rate_"+outFile.name)
+            try {
+                if(finished!=outFile) adjustRate(outFile,finished,timeline.durationMs,onProgress)
+
+            val uri=withContext(Dispatchers.IO) {
                 if(preset!=null){
-                    val actual=readDimensions(context,Uri.fromFile(outFile))
+                    val actual=readDimensions(context,Uri.fromFile(finished))
                     check(actual==(canvasW to canvasH)){
                         "Encoder returned ${actual.first}×${actual.second} instead of ${canvasW}×${canvasH}. Try a lower resolution."
                     }
                 }
                 if(preset==ExportSize.UHD || speed!=ExportSpeed.ORIGINAL){
-                    verifyExportClock(outFile,speed.duration(timeline.durationMs),main.any{it.isAudible})
+                    verifyExportClock(finished,speed.duration(timeline.durationMs),main.any{it.isAudible})
                 }
-                saveToMovies(outFile)
+                saveToMovies(finished)
             }
+            onProgress(1f)
+            uri
+            }finally{if(finished!=outFile)finished.delete()}
         } finally {
             progressJob.cancel()
             transformer.cancel()
             imageExecutor.shutdownNow()
             outFile.delete()
         }
+    }
+
+    // Retain every encoded frame, including animated transforms. Speed only
+    // changes its presentation timestamp. Stretch the complete audio mix once.
+    private suspend fun adjustRate(input:File,output:File,ms:Long,progress:(Float)->Unit){
+        val source=Uri.fromFile(input)
+        val hasAudio=withContext(Dispatchers.IO){
+            val reader=android.media.MediaExtractor()
+            try{
+                reader.setDataSource(input.absolutePath)
+                (0 until reader.trackCount).any{reader.getTrackFormat(it).getString("mime")?.startsWith("audio/")==true}
+            }finally{reader.release()}
+        }
+        val audio=File(context.cacheDir,input.name+".m4a")
+        try{
+            if(hasAudio){
+            val sonic=androidx.media3.common.audio.SonicAudioProcessor().apply{
+                setSpeed(speed.factor)
+                setPitch(1f)
+            }
+            val item=EditedMediaItem.Builder(MediaItem.fromUri(source)).setRemoveVideo(true)
+                .setEffects(Effects(listOf(sonic),emptyList())).build()
+            val encoder = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).build()
+            val polling = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext).launch {
+                val holder = ProgressHolder()
+                while (isActive) {
+                    if (encoder.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) progress(.80f + holder.progress / 100f * .10f)
+                    delay(300)
+                }
+            }
+            try {
+                suspendCancellableCoroutine<Unit> { cont ->
+                    encoder.addListener(object : Transformer.Listener {
+                        override fun onCompleted(composition: Composition, result: ExportResult) {
+                            if (cont.isActive) cont.resume(Unit)
+                        }
+                        override fun onError(composition: Composition, result: ExportResult, error: ExportException) {
+                            if (cont.isActive) cont.resumeWithException(error)
+                        }
+                    })
+                    cont.invokeOnCancellation { Handler(Looper.getMainLooper()).post { encoder.cancel() } }
+                    encoder.start(item, audio.absolutePath)
+                }
+            } finally {
+                polling.cancel()
+                encoder.cancel()
+            }
+            }
+            StreamingMux.copy(context,source,if(hasAudio)audio else input,output,speed.duration(ms),speed){
+                progress(.90f+it*.09f)
+            }
+        }finally{audio.delete()}
     }
 
     /** Isolated-only full clips preserve encoded picture quality and avoid a second video decoder. */
@@ -381,16 +439,7 @@ class Exporter(private val context: Context, private val preset:ExportSize?=null
         }
         val layers=if(motion.enabled) listOf<TextureOverlay>(CutLayer(motion,canvasW,canvasH))+overlays else overlays
         chain.addAll(layers.chunked(15).map { OverlayEffect(ImmutableList.copyOf(it)) })
-        // Transform the completed mix and composited frames once. All source-time
-        // effects, captions and layer placement still see original project time.
-        if(speed!=ExportSpeed.ORIGINAL){
-            chain.add(androidx.media3.effect.SpeedChangeEffect(speed.factor))
-            val sonic=androidx.media3.common.audio.SonicAudioProcessor().apply{
-                setSpeed(speed.factor)
-                setPitch(1f)
-            }
-            builder.setEffects(Effects(listOf(sonic),chain))
-        }else if(chain.isNotEmpty()) builder.setEffects(Effects(noAudio,chain))
+        if(chain.isNotEmpty()) builder.setEffects(Effects(noAudio,chain))
         // A main track that starts with a silent item but has sound later needs a silent audio
         // track generated from the start.
         if (main.any { it.hasAudio } && !main.first().hasAudio) {

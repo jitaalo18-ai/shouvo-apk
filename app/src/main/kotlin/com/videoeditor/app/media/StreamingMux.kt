@@ -18,7 +18,7 @@ internal object StreamingMux {
     const val MAX_SAMPLE_BYTES = 32 * 1024 * 1024
 
     suspend fun copy(context: Context, video: Uri, audio: File, output: File, durationMs: Long,
-                     progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+                     rate: ExportSpeed = ExportSpeed.ORIGINAL, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val picture = MediaExtractor()
         val sound = MediaExtractor()
         var muxer: MediaMuxer? = null
@@ -30,9 +30,10 @@ internal object StreamingMux {
                 e.getTrackFormat(it).getString("mime")?.startsWith(type) == true
             } ?: error("The $type track is missing")
             val vi = track(picture, "video/")
-            val ai = track(sound, "audio/")
+            val ai = (0 until sound.trackCount).firstOrNull { sound.getTrackFormat(it).getString("mime")?.startsWith("audio/")==true } ?: -1
+            check(ai>=0 || rate!=ExportSpeed.ORIGINAL){"Audio track missing"}
             picture.selectTrack(vi)
-            sound.selectTrack(ai)
+            if(ai>=0)sound.selectTrack(ai)
             val m = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = m
             val metadata = MediaMetadataRetriever()
@@ -42,7 +43,7 @@ internal object StreamingMux {
                 if (rotation in listOf(0, 90, 180, 270)) m.setOrientationHint(rotation)
             } finally { metadata.release() }
             val vt = m.addTrack(picture.getTrackFormat(vi))
-            val at = m.addTrack(sound.getTrackFormat(ai))
+            val at = if(ai>=0)m.addTrack(sound.getTrackFormat(ai)) else -1
             m.start()
             started = true
             var buffer = ByteBuffer.allocateDirect(1024 * 1024)
@@ -51,7 +52,7 @@ internal object StreamingMux {
             var lastReport = -1f
             while (picture.sampleTime >= 0 || sound.sampleTime >= 0) {
                 coroutineContext.ensureActive()
-                val v = picture.sampleTime
+                val v = picture.sampleTime.let { if(it<0) -1L else rate.duration(it) }
                 val a = sound.sampleTime
                 val takeVideo = v >= 0 && (a < 0 || v <= a)
                 val src = if (takeVideo) picture else sound
@@ -62,7 +63,7 @@ internal object StreamingMux {
                 buffer.clear()
                 val size = src.readSampleData(buffer, 0)
                 check(size == sampleSize.toInt()) { "Could not read a complete media sample" }
-                info.set(0, size, src.sampleTime,
+                info.set(0, size, if(takeVideo)v else a,
                     if (src.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                 m.writeSampleData(if (takeVideo) vt else at, buffer, info)
                 if (takeVideo) {
