@@ -35,8 +35,8 @@ sealed class AutoCutOutcome {
                 AutoCutStrength.TIGHT -> 10L
             }
             val keep=speech.mapNotNull{r->
-                val from=maxOf(clip.sourceStartMs,baseSourceMs+r.startMs-margin)
-                val to=minOf(clip.sourceEndMs,baseSourceMs+r.endMs+margin)
+                val from=maxOf(clip.sourceStartMs,baseSourceMs+r.startMs-margin).let{if(it-clip.sourceStartMs<=25)clip.sourceStartMs else it}
+                val to=minOf(clip.sourceEndMs,baseSourceMs+r.endMs+margin).let{if(clip.sourceEndMs-it<=25)clip.sourceEndMs else it}
                 if(to-from>=100)MsRange(from,to) else null
             }
             if(keep.isEmpty())return AutoCutPlan(emptyList(),0,0)

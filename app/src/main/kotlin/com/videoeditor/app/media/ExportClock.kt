@@ -39,6 +39,7 @@ internal class ExportClock(private val startMs:Long,private val endMs:Long):Base
         // Only repair small decoder rounding gaps, never allocate a clip-sized buffer.
         check(outstanding<=inputAudioFormat.sampleRate.toLong()*frameBytes/4){"Audio ended too early at ${startMs} ms"}
         val output=replaceOutputBuffer(outstanding.toInt())
+        output.limit(outstanding.toInt()) // A recycled buffer may be much larger than this edit.
         while(output.hasRemaining())output.put(0.toByte())
         output.flip()
         outstanding=0
