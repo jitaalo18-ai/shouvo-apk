@@ -64,11 +64,11 @@ jobs:
           name: apks
           path: app/build/outputs/apk
       - name: Fetch prior APK for upgrade test
-        if: startsWith(github.ref_name, 'smoke/studio-050-sync070')
+        if: startsWith(github.ref_name, 'smoke/studio-050-sync071')
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 50644012464
+          run-id: 50649184924
           name: apks
           path: previous
       - name: Generate scene and audio fixtures for editing tests

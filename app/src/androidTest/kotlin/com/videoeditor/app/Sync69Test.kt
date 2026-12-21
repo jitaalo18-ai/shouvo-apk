@@ -19,6 +19,65 @@ import java.io.File
 class Sync69Test{
     @get:Rule val rule=createComposeRule()
 
+    @Test fun groupedReviewZoom(){
+        val app=Fixtures.target.applicationContext as App
+        val src=Pushed.file("scenes.mp4")!!
+        val info=MediaProbe.probe(app,Uri.fromFile(src))!!
+        val id=runBlocking{app.projects.create(listOf(info,info))}
+        rule.setContent{AppTheme{EditorScreen(app,id,{})}}
+        rule.waitUntil(30000){EditorController.current?.projectId==id && EditorController.current?.loaded==true}
+        val ctl=EditorController.current!!
+        val before=ctl.timeline
+        rule.runOnIdle{
+            assertTrue(ctl.acceptReview(before.main.first().id,info,cuts=longArrayOf(0,600,800,1400,1600,2200,2400,3000)))
+            assertEquals(2,ctl.timeline.main.size)
+            assertEquals(4,ctl.timeline.selected!!.children.size)
+            assertEquals(2400L,ctl.timeline.main.last().timelineStartMs)
+            assertEquals(before.main.last().id,ctl.timeline.main.last().id)
+            ctl.undo()
+            assertEquals(before,ctl.timeline)
+            ctl.redo()
+        }
+        rule.waitForIdle()
+        Thread.sleep(600)
+        Shots.take("compound71")
+        fun press(tag:String)=rule.onNodeWithTag(tag).performClick()
+        rule.onNodeWithTag("openZoom").assertIsDisplayed().performClick()
+        press("zoomStart");press("zoom50");press("zoomEnd");press("zoom100");press("zoomApply")
+        rule.waitForIdle()
+        val group=ctl.timeline.main.first()
+        val flat=ctl.flat.main.take(4)
+        assertEquals(listOf(0L,800L,1600L,2400L),flat.map{it.sourceStartMs})
+        for(piece in flat)for(time in listOf(piece.timelineStartMs,piece.timelineEndMs-1)){
+            assertEquals(.5f+.5f*time/2399f, TimelineOps.mainZoom(ClipTools.rendered(piece,time)),.002f)
+        }
+        val uri=runBlocking{Exporter(app,ExportSize.HD).export(Timeline(listOf(group)),16f/9){}}
+        try{
+            val saved=File(app.filesDir,"shots/group71.mp4")
+            app.contentResolver.openInputStream(uri)!!.use{input->saved.outputStream().use{input.copyTo(it)}}
+            verifyExportClock(saved,2400L,true)
+            val reader=android.media.MediaMetadataRetriever()
+            try{
+                reader.setDataSource(saved.absolutePath)
+                val widths=(0..3).map{i->
+                    val pic=reader.getFrameAtTime(300000L+600000L*i,android.media.MediaMetadataRetriever.OPTION_CLOSEST)!!
+                    val w=(0 until pic.width).count{x->android.graphics.Color.red(pic.getPixel(x,pic.height/2))+android.graphics.Color.blue(pic.getPixel(x,pic.height/2))>100}.toFloat()/pic.width
+                    pic.recycle()
+                    w
+                }
+                Report.note("Group71 widths "+widths)
+                widths.forEachIndexed{i,w->assertEquals(.5625f+.125f*i,w,.055f)}
+            }finally{reader.release()}
+        }finally{app.contentResolver.delete(uri,null,null)}
+        rule.runOnIdle{
+            ctl.setClipZoom(group.id,150,50)
+            assertEquals(1.5f,TimelineOps.mainZoom(ClipTools.rendered(ctl.flat.main.first(),0L)),.002f)
+            assertEquals(.5f,TimelineOps.mainZoom(ClipTools.rendered(ctl.flat.main[3],2399L)),.002f)
+            ctl.uncompoundSelected()
+            assertEquals(5,ctl.timeline.main.size)
+        }
+    }
+
     @Test fun exportDialogAndFourSpeeds(){
         val app=Fixtures.target.applicationContext as App
         val file=Pushed.file("scenes.mp4") ?: error("Missing scenes")

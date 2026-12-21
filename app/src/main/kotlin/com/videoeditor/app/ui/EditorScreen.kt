@@ -547,7 +547,7 @@ fun EditorScreen(app: App, projectId: Long, onBack: () -> Unit) {
                                 {panel=""}){a,b->ctl.applyTrim(selected.id,a,b);panel=""}
                         }
                         ToolButton(Icons.Filled.ContentCut,"Split"){ctl.split()}
-                        if(selected.kind==MediaKind.VIDEO || selected.kind==MediaKind.IMAGE){
+                        if(selected.kind==MediaKind.VIDEO || selected.kind==MediaKind.IMAGE || (selected.isCompound && (main || overlay))){
                             val zoomStyle=com.videoeditor.core.Visual.parse(selected.style)
                             ToolButton(Icons.Filled.ZoomIn,"Zoom",on=zoomStyle.hasZoom,modifier=Modifier.testTag("openZoom")){ctl.player.pause();panel="zoom"}
                             if(panel=="zoom") ClipZoom(zoomStyle.zoomStart,zoomStyle.zoomEnd,{panel=""}){start,end->ctl.setClipZoom(selected.id,start,end);panel=""}

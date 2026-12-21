@@ -246,6 +246,7 @@ object Compound {
      * timeline and, for a main-track compound, placed in the frame through its framing.
      */
     private fun expandOnce(c: Clip, canvasAspect: Float, idFor: (Clip) -> String): List<Clip> {
+        val groupVisual=Visual.parse(c.style)
         val ws = c.sourceStartMs
         val we = c.sourceEndMs
         val overlayRank = c.children.filter { it.track == Track.OVERLAY }.sortedBy { it.layer }
@@ -265,7 +266,27 @@ object Compound {
                 else -> cropped
             }
             val v=Visual.parse(cropped.style)
-            val transformed=if(onMain && v.points.isNotEmpty()){
+            val transformed=if(groupVisual.hasZoom && (child.track==Track.MAIN || child.track==Track.OVERLAY)){
+                // Map the same group clock into each visible source window. Preserve
+                // the child's own zoom as a separate multiplier and its original keys.
+                val a=cropped.sourceStartMs
+                val b=cropped.sourceEndMs-1
+                val times=sortedSetOf(a,b)
+                v.points.filter{it.ms in a..b}.forEach{times.add(it.ms)}
+                if(v.points.isNotEmpty()) for(ms in a..b step 50L)times.add(ms)
+                val keys=times.map { ms ->
+                    val local=ms-a
+                    val f=ClipTools.zoomFactor(c,c.timelineStartMs+s-ws+local,groupVisual)
+                    val pose=ClipTools.pose(cropped,cropped.timelineStartMs+local,v.points)
+                    val p=when{
+                        child.track==Track.MAIN -> place(c,pose,canvasAspect)
+                        onMain -> placeOverlay(c,pose,canvasAspect)
+                        else -> pose
+                    }
+                    MotionPoint(ms,c.posX+(p.posX-c.posX)*f,c.posY+(p.posY-c.posY)*f,p.scale*f,p.rotation)
+                }
+                placed.copy(style=v.copy(points=keys).encode())
+            }else if(onMain && v.points.isNotEmpty()){
                 val keys=v.points.map { point ->
                     val pose=cropped.copy(posX=point.x,posY=point.y,scale=point.scale,rotation=point.angle)
                     val p=if(child.track==Track.MAIN)place(c,pose,canvasAspect) else placeOverlay(c,pose,canvasAspect)

@@ -447,6 +447,17 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         autoCutReview = null
     }
 
+    // Only collect sections produced by this edit, leaving all adjacent clips and layers alone.
+    private fun groupKept(t:Timeline, first:String, count:Int):Timeline {
+        if(count<=1)return TimelineOps.select(t,first)
+        val main=t.main
+        val index=main.indexOfFirst{it.id==first}
+        val ids=main.subList(index,index+count).map{it.id}
+        val grouped=Compound.create(t,ids,::newClipId,canvasAspect)
+        check(grouped.changed)
+        return grouped.timeline
+    }
+
     /** Applies the reviewed AutoCut with the chosen strength. */
     fun applyAutoCut() {
         val review = autoCutReview ?: return
@@ -465,7 +476,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
         }
         val result = TimelineOps.applyKeepRanges(timeline, review.clip.id, plan.keep, ::newClipId)
         if (result.changed) {
-            commitEdit(result.timeline)
+            commitEdit(groupKept(result.timeline,review.clip.id,plan.keep.size))
             player.seekTo(review.clip.timelineStartMs)
             val seconds = String.format(Locale.US, "%.1f", plan.removedMs / 1000f)
             message = "AutoCut removed $seconds s of pauses (${plan.cuts} cuts)."
@@ -775,7 +786,7 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
     }
     fun setClipZoom(id:String,start:Int,end:Int){
         val c=timeline.byId(id)?:return
-        if(c.kind!=MediaKind.IMAGE && c.kind!=MediaKind.VIDEO)return
+        if(c.kind!=MediaKind.IMAGE && c.kind!=MediaKind.VIDEO && !(c.isCompound && (c.track==Track.MAIN || c.track==Track.OVERLAY)))return
         player.pause()
         val style=Visual.parse(c.style).copy(zoomStart=start.coerceIn(1,400),zoomEnd=end.coerceIn(1,400)).encode()
         commitEdit(Timeline(timeline.clips.map{if(it.id==id) it.copy(style=style) else it}))
@@ -1130,11 +1141,11 @@ class EditorController(private val app: App, val projectId: Long, uiScope: Corou
             val keep=cuts.asList().chunked(2).map{com.videoeditor.core.MsRange(it[0],it[1])}
             val result=TimelineOps.applyKeepRanges(edited,fresh.id,keep,::newClipId)
             if(!result.changed && keep!=listOf(com.videoeditor.core.MsRange(start,end)))return false
-            edited=result.timeline
-        }
+            edited=groupKept(result.timeline,fresh.id,keep.size)
+        }else edited=TimelineOps.select(edited,fresh.id)
         player.pause()
         cancelPicking()
-        commitEdit(TimelineOps.select(edited,fresh.id))
+        commitEdit(edited)
         player.seekTo(old.timelineStartMs)
         message="Review replaced one clip · Undo to restore"
         return true
