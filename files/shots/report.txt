@@ -1,0 +1,25 @@
+V0.69 four cuts 720p video/audio duration difference 9 ms
+Group71 widths [0.5679687, 0.6921875, 0.8171875, 0.9421875]
+V0.70 2K 1.5x audio 207.3975 video 207.6 final difference 11 ms
+V0.70 2K 1.5x audio 207.8025 video 207.6 final difference 11 ms
+V0.69 zoom 1× [0.55, 0.934375, 0.95625, 0.5546875]
+V0.69 export 1× duration delta 14 ms
+V0.69 zoom 1.25× [0.55, 0.934375, 0.95625, 0.5546875]
+V0.69 export 1.25× duration delta 11 ms
+V0.69 zoom 1.50× [0.55, 0.934375, 0.95625, 0.5546875]
+V0.69 export 1.50× duration delta 16 ms
+V0.69 zoom 2× [0.55, 0.934375, 0.95625, 0.5546875]
+V0.69 export 2× duration delta 7 ms
+V0.67 centered 50 to 150 and reverse, legacy, both trim handles, ripple, undo, redo, Reset, zoom presets and start/middle/end scales
+V0.69 Zoom defaults: both directions, Cancel, update and existing clip passed
+V0.66 speech keep ranges=5 removed ms=10973
+V0.68 3.5 s click and quiet ending, removed ms [1960, 2160, 2320]
+V0.63 front camera + mic, cancel, binding X, pause/resume, B stop, OK replacement, timing, undo and redo
+V0.62: separate red and yellow cuts, audio, paired copies, unchanged timeline, select all and 31 collision-safe document exports checked
+V0.60 joystick: real main video and still image markers, exact key selection, four directions, angle/scale and other keys preserved, undo/redo, exit restores Add buttons
+V0.59 search: actual filenames, audio preview/insert, video splits MAIN, trending at start, overlay-folder video at end, still image OVERLAY, pinned delete, undo/redo and live rename/remove passed
+V0.59 project title: 16:9, 9:16, 1:1, export pixels, existing format button sync, preference persists and Original restored
+Recent Add Sound and Add Music: document import and both audio tracks passed
+Recent Gallery and timeline Files: both video contracts, provider copy, preview and insertion passed
+Pinned Add audio: 3s music at 5s, SFX at 15s, 8s, 15.5s; near-end tap passed
+Main track video insertion at playhead, undo/redo, audio opens and end cancel passed
