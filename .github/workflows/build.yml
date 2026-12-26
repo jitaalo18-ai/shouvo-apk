@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -18,6 +22,9 @@ jobs:
           cd ci/selected77
           javac -source 8 -target 8 Check77.java
           java Check77
+          javac -source 8 -target 8 -cp ".:$ANDROID_HOME/platforms/android-35/android.jar" Media77.java
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+          python3 media.py generate
       - name: Compile only the test harness for Android
         run: |
           cd ci/selected77
@@ -26,10 +33,15 @@ jobs:
           sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           arch: x86_64
           disable-animations: true
           script: |
             adb push ci/selected77/checks.jar /data/local/tmp/checks.jar
             adb shell chmod 444 /data/local/tmp/checks.jar
             adb shell CLASSPATH=/data/local/tmp/checks.jar app_process /system/bin Check77
+            adb push ci/selected77/source.mp4 /data/local/tmp/source.mp4
+            adb shell CLASSPATH=/data/local/tmp/checks.jar app_process /system/bin Media77
+            adb pull /data/local/tmp/selected.mp4 ci/selected77/selected.mp4
+      - name: Verify all frames and audio order from the Android MP4
+        run: cd ci/selected77 && python3 media.py verify
