@@ -1,0 +1,86 @@
+name: FX private copies - public repository Android tests
+on:
+  push:
+    branches: [ci/fx-storage-079]
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up isolated storage tests
+        run: |
+          set -eu
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          # No native audio processing or production signing is used in storage tests.
+          sed -i '/^    externalNativeBuild {/,/^    buildTypes {/c\    buildTypes {' app/build.gradle.kts
+          mkdir -p app/src/androidTest/assets
+          ffmpeg -v error -f lavfi -i color=c=blue:s=128x128:d=0.5 -c:v libx264 -pix_fmt yuv420p app/src/androidTest/assets/clip.mp4
+          ffmpeg -v error -f lavfi -i anullsrc=r=44100:cl=mono -t 0.5 -c:a aac app/src/androidTest/assets/clip.m4a
+          mkdir -p app/src/androidTest/kotlin
+          cat >app/src/androidTest/kotlin/StorageProbe.kt <<'KT'
+          package com.videoeditor.app
+          import androidx.test.platform.app.InstrumentationRegistry
+          import com.videoeditor.app.data.*
+          import android.net.Uri
+          import kotlinx.coroutines.runBlocking
+          import kotlinx.coroutines.flow.first
+          import java.io.File
+          import org.junit.Test
+          class StorageProbe {
+              private fun probe(kind: LibraryKind, name: String) = runBlocking {
+                  val ins = InstrumentationRegistry.getInstrumentation()
+                  val app = ins.targetContext.applicationContext as App
+                  val repo = app.library
+                  val bytes = ins.context.assets.open(name).use { it.readBytes() }
+                  val dir = File(app.cacheDir, "original")
+                  dir.mkdirs()
+                  val src = File(dir, name)
+                  src.writeBytes(bytes)
+                  val copies = List(501) { repo.importItems(kind,listOf(Uri.fromFile(src))).single() }
+                  check(copies.map { it.id }.distinct().size == 501)
+                  check(copies.map { repo.file(it).canonicalPath }.distinct().size == 501)
+                  check(dir.deleteRecursively())
+                  val ids = copies.map { it.id }.toSet()
+                  check(repo.observe(kind).first().count { it.id in ids } == 501)
+                  for (entry in copies) {
+                      val copy = repo.file(entry)
+                      check(copy.canonicalPath.startsWith(app.filesDir.canonicalPath + "/"))
+                      check(copy.readBytes().contentEquals(bytes))
+                  }
+                  repo.remove(copies.first().id)
+                  check(!repo.file(copies.first()).exists())
+                  check(repo.observe(kind).first().count { it.id in ids } == 500)
+                  copies.subList(1,500).forEach { repo.remove(it.id) }
+                  check(copies.take(500).none { repo.file(it).exists() })
+                  check(repo.file(copies.last()).readBytes().contentEquals(bytes))
+                  check(repo.observe(kind).first().count { it.id in ids } == 1)
+                  repo.remove(copies.last().id)
+                  check(repo.observe(kind).first().none { it.id in ids })
+              }
+              @Test fun videoCopies() { probe(LibraryKind.VIDEO_FX, "clip.mp4") }
+              @Test fun soundCopies() { probe(LibraryKind.SOUND_FX, "clip.m4a") }
+          }
+          KT
+      - name: Compile public checkout and instrumented tests
+        run: bash gradlew --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.videoeditor.app.StorageProbe com.videoeditor.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/results
+            grep -F 'OK (2 tests)' /tmp/results
